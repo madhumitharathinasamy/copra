@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js build output
+.next/
+out/
+build/
+dist/
+
+# Environment variables (keep secrets out of git)
+.env
+.env*.local
+.env.development.local
+.env.test.local
+.env.production.local
+!.env.example
+.env.local
+
+# Supabase local CLI artifacts
+.supabase/
+
+# TypeScript & Next.js generated types
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Vercel / Deployment
+.vercel
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+*.pem
