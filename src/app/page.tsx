@@ -1,26 +1,45 @@
-export default function HomePage() {
-  const isConfigured = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  );
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { hasSupabasePublicEnv } from "@/lib/supabase/env";
+import { getAuthProfile, isProfileApproved } from "@/lib/auth/session";
+
+export default async function HomePage() {
+  const isConfigured = hasSupabasePublicEnv();
+  const { userId, profile } = await getAuthProfile();
+
+  if (userId) {
+    redirect(isProfileApproved(profile) ? "/dashboard" : "/pending-approval");
+  }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
       <div className="rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
-          CocoShell Pro · Phase 1
+          CocoShell Pro · Phase 2
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-900">
           Copra Workspace
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-stone-600">
-          Base Next.js App Router structure initialized with public Supabase
-          anon-key configuration and strict profile approval RLS policies in{" "}
-          <code className="rounded bg-stone-100 px-1.5 py-0.5 text-xs font-mono text-stone-800">
-            db/schema.sql
-          </code>
-          .
+          Sign in with your username or email, or create a new user account.
+          New signups default to <code>status = &apos;pending&apos;</code> and{" "}
+          <code>role = NULL</code> until approved by an administrator.
         </p>
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800"
+          >
+            Sign In
+          </Link>
+          <Link
+            href="/signup"
+            className="inline-flex items-center justify-center rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-semibold text-stone-800 transition hover:bg-stone-100"
+          >
+            Create User Account
+          </Link>
+        </div>
 
         <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4 text-sm">
           <div className="flex items-center justify-between">
@@ -37,10 +56,6 @@ export default function HomePage() {
               {isConfigured ? "Configured" : "Pending .env.local"}
             </span>
           </div>
-          <p className="mt-2 text-xs text-stone-500">
-            New signups default to <code>status = &apos;pending&apos;</code>{" "}
-            and <code>role = NULL</code> until approved by an admin.
-          </p>
         </div>
       </div>
     </main>

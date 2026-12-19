@@ -1,18 +1,11 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { getSupabasePublicEnv } from "./env";
 
 /**
- * Creates a browser Supabase client using only the public URL and anon key.
+ * Creates a browser Supabase client using only the public URL and public key.
  * Row Level Security (RLS) enforces all access boundaries.
  */
 export function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY."
-    );
-  }
-
-  return createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const { supabaseUrl, supabaseKey } = getSupabasePublicEnv();
+  return createBrowserClient(supabaseUrl, supabaseKey);
 }
