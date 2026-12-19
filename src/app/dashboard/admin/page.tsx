@@ -34,35 +34,36 @@ export default async function AdminSettingsPage() {
   let settings: AdminSettings = DEFAULT_ADMIN_SETTINGS;
   let schemaNotice: string | null = null;
 
-  const { data: profilesData, error: profilesError } = await supabase
-    .from("profiles")
-    .select(
-      "id, username, email, full_name, role, status, created_at, updated_at"
-    )
-    .order("created_at", { ascending: false });
+  const [profilesResult, settingsResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select(
+        "id, username, email, full_name, role, status, created_at, updated_at"
+      )
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("admin_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle(),
+  ]);
 
-  if (!profilesError && profilesData) {
+  if (!profilesResult.error && profilesResult.data) {
     const statusOrder: Record<string, number> = {
       pending: 0,
       approved: 1,
       rejected: 2,
     };
-    users = [...(profilesData as Profile[])].sort(
+    users = [...(profilesResult.data as Profile[])].sort(
       (a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9)
     );
   }
 
-  const { data: settingsData, error: settingsError } = await supabase
-    .from("admin_settings")
-    .select("*")
-    .eq("id", 1)
-    .maybeSingle();
-
-  if (settingsError) {
+  if (settingsResult.error) {
     schemaNotice =
       "Phase 3 tables (admin_settings) were not found in Supabase yet. Run the updated db/schema.sql in Supabase SQL Editor to persist Admin Settings and assign the 'management' role.";
-  } else if (settingsData) {
-    settings = settingsData as AdminSettings;
+  } else if (settingsResult.data) {
+    settings = settingsResult.data as AdminSettings;
   }
 
   return (

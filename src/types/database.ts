@@ -101,6 +101,7 @@ export interface CopraMakingBatch {
   driver_fee: number;
   eathu_kooli_rate_per_1000: number;
   odai_aal_rate_per_1000: number;
+  other_expenses: number;
   husk_count: number;
   husk_market_price: number;
   shell_weight_kg: number;
@@ -191,4 +192,15 @@ export interface DecryptedSecurePayload {
   ownerName: string;
   amountInr: string;
   privateNotes: string;
+}
+
+export interface UserBiometric {
+  id: number;
+  user_id: string;
+  credential_id: string;
+  public_key_spki: string;
+  algorithm: number;
+  device_label: string;
+  last_used_at: string | null;
+  created_at: string;
 }

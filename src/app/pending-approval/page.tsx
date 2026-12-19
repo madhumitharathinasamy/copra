@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getAuthProfile, isProfileApproved } from "@/lib/auth/session";
 import { RefreshStatusButton } from "@/components/auth/RefreshStatusButton";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export default async function PendingApprovalPage() {
   const { userId, profile } = await getAuthProfile();
@@ -19,6 +20,9 @@ export default async function PendingApprovalPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6 py-12">
       <div className="rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
+        <div className="mb-4">
+          <BrandLogo size="md" />
+        </div>
         <span
           className={
             isRejected

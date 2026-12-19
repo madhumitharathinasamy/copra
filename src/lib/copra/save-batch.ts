@@ -183,6 +183,14 @@ export async function saveCopraBatchFromValues(
   );
   if (odaiAalRate.error) return { status: 400, body: { error: odaiAalRate.error } };
 
+  const otherExpenses = parseNonNegative(
+    values.other_expenses ?? 0,
+    "Other expenses (actual amount)"
+  );
+  if (otherExpenses.error) {
+    return { status: 400, body: { error: otherExpenses.error } };
+  }
+
   const huskCountRaw = Number(values.husk_count ?? 0);
   if (!Number.isInteger(huskCountRaw) || huskCountRaw < 0) {
     return {
@@ -562,6 +570,7 @@ export async function saveCopraBatchFromValues(
     driverFee: driverFee.value!,
     eathuKooliRatePer1000: eathuKooliRate.value!,
     odaiAalRatePer1000: odaiAalRate.value!,
+    otherExpenses: otherExpenses.value!,
     huskCount: huskCountRaw,
     huskMarketPrice: huskPrice.value!,
     shellWeightKg: shellWeight.value!,
@@ -608,6 +617,7 @@ export async function saveCopraBatchFromValues(
         driver_fee: driverFee.value!,
         eathu_kooli_rate_per_1000: eathuKooliRate.value!,
         odai_aal_rate_per_1000: odaiAalRate.value!,
+        other_expenses: calc.otherExpenses,
         husk_count: huskCountRaw,
         husk_market_price: huskPrice.value!,
         shell_weight_kg: shellWeight.value!,

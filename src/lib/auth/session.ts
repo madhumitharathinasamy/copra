@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
@@ -49,10 +50,10 @@ export async function fetchProfileByUserId(
   }
 }
 
-export async function getAuthProfile(): Promise<{
+export const getAuthProfile = cache(async (): Promise<{
   userId: string | null;
   profile: Profile | null;
-}> {
+}> => {
   if (!hasSupabasePublicEnv()) {
     return { userId: null, profile: null };
   }
@@ -76,7 +77,7 @@ export async function getAuthProfile(): Promise<{
   } catch {
     return { userId: null, profile: null };
   }
-}
+});
 
 export function isProfileApproved(profile: Profile | null): boolean {
   return Boolean(profile && profile.status === "approved" && profile.role !== null);

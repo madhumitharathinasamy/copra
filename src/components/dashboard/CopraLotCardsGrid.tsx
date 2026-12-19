@@ -123,7 +123,7 @@ export function CopraLotCardsGrid({
                   : "flex flex-col justify-between rounded-xl border border-stone-300 bg-stone-50 p-5 transition hover:border-emerald-700 hover:bg-emerald-50/40"
               }
             >
-              <Link href={targetHref} className="group block">
+              <Link href={targetHref} prefetch={true} className="group block">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-bold text-stone-950">
                     {lot.supplier_name}

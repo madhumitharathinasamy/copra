@@ -855,6 +855,7 @@ create table if not exists public.copra_making_batches (
   driver_fee numeric(12,2) not null default 200 check (driver_fee >= 0),
   eathu_kooli_rate_per_1000 numeric(12,2) not null default 0.27 check (eathu_kooli_rate_per_1000 >= 0),
   odai_aal_rate_per_1000 numeric(12,2) not null default 0.40 check (odai_aal_rate_per_1000 >= 0),
+  other_expenses numeric(14,2) not null default 0 check (other_expenses >= 0),
   husk_count integer not null default 0 check (husk_count >= 0),
   husk_market_price numeric(12,2) not null default 0 check (husk_market_price >= 0),
   shell_weight_kg numeric(12,2) not null default 0 check (shell_weight_kg >= 0),
@@ -898,6 +899,7 @@ create table if not exists public.copra_making_batches (
 );
 
 alter table public.copra_making_batches
+  add column if not exists other_expenses numeric(14,2) not null default 0,
   add column if not exists shell_weight_kg numeric(12,2) not null default 0,
   add column if not exists shell_market_price numeric(12,2) not null default 0,
   add column if not exists normal_shell_count integer,
@@ -984,6 +986,16 @@ begin
     alter table public.copra_making_batches
       add constraint copra_batches_normal_shell_count_chk
       check (normal_shell_count is null or normal_shell_count >= 0);
+  end if;
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'copra_batches_other_expenses_nonneg_chk'
+      and conrelid = 'public.copra_making_batches'::regclass
+  ) then
+    alter table public.copra_making_batches
+      add constraint copra_batches_other_expenses_nonneg_chk
+      check (other_expenses >= 0);
   end if;
 end $$;
 
@@ -1117,3 +1129,110 @@ create policy "copra_output_batches_delete_mgmt_admin"
     (select public.current_user_has_role('admin'))
     or (select public.current_user_has_role('management'))
   );
+
+-- ============================================================================
+-- 11. Biometric / Fingerprint App Lock (WebAuthn Platform Authenticator)
+-- ============================================================================
+
+create table if not exists public.user_biometrics (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  credential_id text not null unique,
+  public_key_spki text not null,
+  algorithm integer not null default -7 check (algorithm in (-7, -257)),
+  device_label text not null default 'Mobile / Device Fingerprint',
+  last_used_at timestamptz,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists user_biometrics_user_id_idx
+  on public.user_biometrics (user_id);
+
+alter table public.user_biometrics enable row level security;
+revoke all on table public.user_biometrics from public, anon, authenticated;
+grant select, insert, update, delete on table public.user_biometrics to authenticated;
+grant all on table public.user_biometrics to service_role;
+
+drop policy if exists "user_biometrics_select_own" on public.user_biometrics;
+drop policy if exists "user_biometrics_insert_own_approved" on public.user_biometrics;
+drop policy if exists "user_biometrics_update_own_approved" on public.user_biometrics;
+drop policy if exists "user_biometrics_delete_own" on public.user_biometrics;
+
+create policy "user_biometrics_select_own"
+  on public.user_biometrics
+  for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+create policy "user_biometrics_insert_own_approved"
+  on public.user_biometrics
+  for insert
+  to authenticated
+  with check (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1
+      from public.profiles p
+      where p.id = (select auth.uid())
+        and p.status = 'approved'
+    )
+  );
+
+create policy "user_biometrics_update_own_approved"
+  on public.user_biometrics
+  for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1
+      from public.profiles p
+      where p.id = (select auth.uid())
+        and p.status = 'approved'
+    )
+  );
+
+create policy "user_biometrics_delete_own"
+  on public.user_biometrics
+  for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+create table if not exists public.biometric_challenges (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  challenge text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists biometric_challenges_user_idx
+  on public.biometric_challenges (user_id, created_at desc);
+
+alter table public.biometric_challenges enable row level security;
+revoke all on table public.biometric_challenges from public, anon, authenticated;
+grant select, insert, delete on table public.biometric_challenges to authenticated;
+grant all on table public.biometric_challenges to service_role;
+
+drop policy if exists "biometric_challenges_select_own" on public.biometric_challenges;
+drop policy if exists "biometric_challenges_insert_own" on public.biometric_challenges;
+drop policy if exists "biometric_challenges_delete_own" on public.biometric_challenges;
+
+create policy "biometric_challenges_select_own"
+  on public.biometric_challenges
+  for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+create policy "biometric_challenges_insert_own"
+  on public.biometric_challenges
+  for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+create policy "biometric_challenges_delete_own"
+  on public.biometric_challenges
+  for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);

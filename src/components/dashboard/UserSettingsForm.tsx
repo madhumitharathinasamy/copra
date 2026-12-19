@@ -6,6 +6,7 @@ import {
   type ActionFeedbackState,
 } from "@/app/dashboard/actions";
 import { useSensitiveState } from "@/lib/security/sensitive-state";
+import { BiometricSettingsCard } from "@/components/dashboard/BiometricSettingsCard";
 import type { PreferredLanguage, Profile, UserSettings } from "@/types/database";
 
 const initialFeedback: ActionFeedbackState = {};
@@ -41,7 +42,8 @@ export function UserSettingsForm({
   }
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
       <h1 className="text-xl font-bold tracking-tight text-stone-900">
         {isTamil ? "பயனர் அமைப்புகள் · User Settings" : "User Settings"}
       </h1>
@@ -237,5 +239,8 @@ export function UserSettingsForm({
         </button>
       </form>
     </section>
+
+      <BiometricSettingsCard isTamil={isTamil} />
+    </div>
   );
 }

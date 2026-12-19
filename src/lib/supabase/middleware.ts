@@ -41,6 +41,17 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
+  const isPrefetch =
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch";
+
+  // Skip middleware Auth/DB lookups on background router prefetches; layout/page
+  // React Server Components still verify auth & roles before returning any data.
+  if (isPrefetch) {
+    return supabaseResponse;
+  }
+
+  const isRscRequest = request.headers.get("rsc") === "1";
   const isAuthPage = pathname === "/login" || pathname === "/signup";
   const isPendingPage = pathname === "/pending-approval";
   const isBusinessPage = pathname.startsWith("/dashboard");
@@ -77,6 +88,16 @@ export async function updateSession(request: NextRequest) {
       if (isBusinessPage || isPendingPage) {
         return redirectWithCookies(request, "/login", supabaseResponse);
       }
+      return supabaseResponse;
+    }
+
+    if (!isBusinessPage && !isAuthPage && !isPendingPage) {
+      return supabaseResponse;
+    }
+
+    // On client-side RSC navigations inside /dashboard, layout.tsx and page.tsx
+    // already verify profiles via React cache() getAuthProfile() + requireDashboardRole().
+    if (isRscRequest && isBusinessPage) {
       return supabaseResponse;
     }
 

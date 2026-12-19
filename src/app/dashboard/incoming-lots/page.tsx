@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireDashboardRole } from "@/lib/auth/session";
+import { getUserPreferredLanguage } from "@/lib/copra/queries";
 import { IncomingLotsView } from "@/components/dashboard/IncomingLotsView";
 import type {
   CopraMakingBatch,
@@ -19,13 +20,32 @@ export default async function IncomingLotsPage() {
   let lots: IncomingLot[] = [];
   let schemaNotice: string | null = null;
 
-  const { data, error } = await supabase
-    .from("incoming_lots")
-    .select(
-      "id, delivery_date, supplier_name, coconut_count, coconut_weight_kg, coconut_market_price, lot_status, notes, created_by, created_at"
-    )
-    .order("delivery_date", { ascending: false })
-    .order("created_at", { ascending: false });
+  const isOpsRole = profile.role === "admin" || profile.role === "management";
+
+  const [lotsResult, mgmtResult, batchesResult, language] = await Promise.all([
+    supabase
+      .from("incoming_lots")
+      .select(
+        "id, delivery_date, supplier_name, coconut_count, coconut_weight_kg, coconut_market_price, lot_status, notes, created_by, created_at"
+      )
+      .order("delivery_date", { ascending: false })
+      .order("created_at", { ascending: false }),
+    isOpsRole
+      ? supabase
+          .from("management_settings")
+          .select("voice_entry_enabled, high_contrast_mode, large_touch_targets")
+          .eq("id", 1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    isOpsRole
+      ? supabase.from("copra_making_batches").select("*")
+      : Promise.resolve({ data: null }),
+    profile.role !== "father"
+      ? getUserPreferredLanguage(profile.id)
+      : Promise.resolve<PreferredLanguage>("en"),
+  ]);
+
+  const { data, error } = lotsResult;
 
   if (error) {
     // Fallback if coconut_market_price column has not been applied yet
@@ -57,47 +77,22 @@ export default async function IncomingLotsPage() {
     profile.role === "management" || profile.role === "admin";
   let highContrastMode = false;
   let largeTouchTargets = true;
-  let preferredLanguage: PreferredLanguage = "en";
+  const preferredLanguage: PreferredLanguage = language;
   let completedLotIds: number[] = [];
   let copraBatches: CopraMakingBatch[] = [];
 
-  if (profile.role === "admin" || profile.role === "management") {
-    const { data: mgmtSettings } = await supabase
-      .from("management_settings")
-      .select("voice_entry_enabled, high_contrast_mode, large_touch_targets")
-      .eq("id", 1)
-      .maybeSingle();
-
-    if (mgmtSettings) {
-      voiceEntryEnabled = Boolean(mgmtSettings.voice_entry_enabled);
-      highContrastMode = Boolean(mgmtSettings.high_contrast_mode);
-      largeTouchTargets = Boolean(mgmtSettings.large_touch_targets);
+  if (isOpsRole) {
+    if (mgmtResult.data) {
+      voiceEntryEnabled = Boolean(mgmtResult.data.voice_entry_enabled);
+      highContrastMode = Boolean(mgmtResult.data.high_contrast_mode);
+      largeTouchTargets = Boolean(mgmtResult.data.large_touch_targets);
     }
 
-    const { data: batchRows } = await supabase
-      .from("copra_making_batches")
-      .select("*");
-
-    if (batchRows) {
-      copraBatches = batchRows as CopraMakingBatch[];
+    if (batchesResult.data) {
+      copraBatches = batchesResult.data as CopraMakingBatch[];
       completedLotIds = copraBatches
         .filter((r) => r.is_completed || r.ice_cream_shell_enabled)
         .map((r) => Number(r.lot_id));
-    }
-  }
-
-  if (profile.role !== "father") {
-    const { data: userSettings } = await supabase
-      .from("user_settings")
-      .select("preferred_language")
-      .eq("user_id", profile.id)
-      .maybeSingle();
-
-    if (
-      userSettings?.preferred_language === "ta" ||
-      userSettings?.preferred_language === "en"
-    ) {
-      preferredLanguage = userSettings.preferred_language;
     }
   }
 

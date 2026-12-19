@@ -53,11 +53,7 @@ export default async function DashboardPage({
     (item) => item.href !== "/dashboard"
   );
 
-  const language: PreferredLanguage =
-    profile.role !== "father"
-      ? await getUserPreferredLanguage(profile.id)
-      : "en";
-
+  let language: PreferredLanguage = "en";
   const canViewTurnovers =
     profile.role === "admin" || profile.role === "management";
 
@@ -66,28 +62,35 @@ export default async function DashboardPage({
 
   try {
     const supabase = await createClient();
-    const { data } = await supabase
-      .from("incoming_lots")
-      .select(
-        "id, supplier_name, coconut_count, coconut_weight_kg, delivery_date"
-      )
-      .order("delivery_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(25);
+    const [langResult, lotsResult, batchesResult] = await Promise.all([
+      profile.role !== "father"
+        ? getUserPreferredLanguage(profile.id)
+        : Promise.resolve<PreferredLanguage>("en"),
+      supabase
+        .from("incoming_lots")
+        .select(
+          "id, supplier_name, coconut_count, coconut_weight_kg, delivery_date"
+        )
+        .order("delivery_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(25),
+      canViewTurnovers
+        ? supabase
+            .from("copra_making_batches")
+            .select(
+              "total_spend, total_return, net_profit_loss, is_completed, ice_cream_shell_enabled, selected_shell_count, ice_cream_shell_value, amount_to_return_to_father, father_profit_loss, ice_cream_extra_expense, ice_cream_copra_return, your_spend, your_return, your_profit_loss, ice_cream_completed"
+            )
+        : Promise.resolve({ data: null }),
+    ]);
 
-    if (data) {
-      summaryRecords = data as IncomingCoconutSummaryRow[];
+    language = langResult;
+
+    if (lotsResult.data) {
+      summaryRecords = lotsResult.data as IncomingCoconutSummaryRow[];
     }
 
-    if (canViewTurnovers) {
-      const { data: batchRows } = await supabase
-        .from("copra_making_batches")
-        .select(
-          "total_spend, total_return, net_profit_loss, is_completed, ice_cream_shell_enabled, selected_shell_count, ice_cream_shell_value, amount_to_return_to_father, father_profit_loss, ice_cream_extra_expense, ice_cream_copra_return, your_spend, your_return, your_profit_loss, ice_cream_completed"
-        );
-
-      if (batchRows) {
-        const rows = batchRows as Partial<CopraMakingBatch>[];
+    if (canViewTurnovers && batchesResult.data) {
+      const rows = batchesResult.data as Partial<CopraMakingBatch>[];
         const summary: TurnoverSummary = {
           fatherTurnover: 0,
           fatherSpend: 0,
@@ -147,7 +150,6 @@ export default async function DashboardPage({
 
         turnoverSummary = summary;
       }
-    }
   } catch {
     // Keep dashboard clean if tables are not migrated yet.
   }

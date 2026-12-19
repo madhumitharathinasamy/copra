@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabasePublicEnv } from "./env";
@@ -6,7 +7,7 @@ import { getSupabasePublicEnv } from "./env";
  * Creates a request-scoped server Supabase client using only the public URL
  * and public key so user JWTs and Postgres RLS policies remain enforced.
  */
-export async function createClient() {
+export const createClient = cache(async () => {
   const { supabaseUrl, supabaseKey } = getSupabasePublicEnv();
   const cookieStore = await cookies();
 
@@ -28,4 +29,4 @@ export async function createClient() {
       },
     },
   });
-}
+});

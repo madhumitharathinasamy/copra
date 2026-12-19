@@ -12,55 +12,56 @@ import type {
 export default async function CopraMakingHistoryPage() {
   const profile = await requireDashboardRole(["admin", "management"]);
   const supabase = await createClient();
-  const language = await getUserPreferredLanguage(profile.id);
 
   let schemaNotice: string | null = null;
 
-  const { data: lotsData, error: lotsError } = await supabase
-    .from("incoming_lots")
-    .select("id, delivery_date, supplier_name, coconut_count");
+  const [language, lotsResult, batchesResult, outputsResult] =
+    await Promise.all([
+      getUserPreferredLanguage(profile.id),
+      supabase
+        .from("incoming_lots")
+        .select("id, delivery_date, supplier_name, coconut_count"),
+      supabase
+        .from("copra_making_batches")
+        .select("*")
+        .order("completed_at", { ascending: false, nullsFirst: false })
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false }),
+      supabase
+        .from("copra_output_batches")
+        .select("*")
+        .eq("is_done", true)
+        .order("completed_at", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false }),
+    ]);
 
-  if (lotsError) {
+  if (lotsResult.error) {
     schemaNotice =
       "Unable to load incoming lots for History. Ensure db/schema.sql has been applied.";
   }
 
-  const { data: batchesData, error: batchesError } = await supabase
-    .from("copra_making_batches")
-    .select("*")
-    .order("completed_at", { ascending: false, nullsFirst: false })
-    .order("updated_at", { ascending: false })
-    .order("id", { ascending: false });
-
-  if (batchesError) {
+  if (batchesResult.error) {
     schemaNotice =
       schemaNotice ??
       "Table copra_making_batches needs the latest db/schema.sql (is_completed / completed_at).";
   }
 
-  const { data: doneOutputsData, error: outputsError } = await supabase
-    .from("copra_output_batches")
-    .select("*")
-    .eq("is_done", true)
-    .order("completed_at", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false });
-
-  if (outputsError) {
+  if (outputsResult.error) {
     schemaNotice =
       schemaNotice ??
       "Table copra_output_batches needs the latest db/schema.sql (is_done / completed_at).";
   }
 
   const groups = buildGroupedHistoryLots({
-    lots: (lotsData ?? []) as Array<
+    lots: (lotsResult.data ?? []) as Array<
       Pick<
         IncomingLot,
         "id" | "delivery_date" | "supplier_name" | "coconut_count"
       >
     >,
-    batches: (batchesData ?? []) as CopraMakingBatch[],
-    doneOutputs: (doneOutputsData ?? []) as CopraOutputBatch[],
+    batches: (batchesResult.data ?? []) as CopraMakingBatch[],
+    doneOutputs: (outputsResult.data ?? []) as CopraOutputBatch[],
   });
 
   return (

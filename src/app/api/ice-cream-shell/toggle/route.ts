@@ -103,6 +103,7 @@ export async function POST(request: NextRequest) {
     const odaiAalRate = Number(
       existing?.odai_aal_rate_per_1000 ?? defaultRates.odai_aal_rate_per_1000
     );
+    const otherExpenses = Number(existing?.other_expenses ?? 0);
     const huskCount = Number(existing?.husk_count ?? totalCoconuts);
     const huskMarketPrice = Number(
       existing?.husk_market_price ?? defaultRates.default_husk_rate
@@ -125,6 +126,7 @@ export async function POST(request: NextRequest) {
       driverFee,
       eathuKooliRatePer1000: eathuKooliRate,
       odaiAalRatePer1000: odaiAalRate,
+      otherExpenses,
       huskCount,
       huskMarketPrice,
       shellWeightKg,
@@ -190,6 +192,7 @@ export async function POST(request: NextRequest) {
           driver_fee: driverFee,
           eathu_kooli_rate_per_1000: eathuKooliRate,
           odai_aal_rate_per_1000: odaiAalRate,
+          other_expenses: baseCalc.otherExpenses,
           husk_count: huskCount,
           husk_market_price: huskMarketPrice,
           shell_weight_kg: shellWeightKg,

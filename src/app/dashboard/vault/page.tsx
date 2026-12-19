@@ -18,54 +18,52 @@ export default async function VaultPage() {
   let wipeKeysOnIdle = true;
   let schemaNotice: string | null = null;
 
-  const { data: keyringData, error: keyringError } = await supabase
-    .from("vault_keyrings")
-    .select("*")
-    .eq("id", 1)
-    .maybeSingle();
+  const [keyringResult, recordsResult, lotsResult, userSettingsResult] =
+    await Promise.all([
+      supabase.from("vault_keyrings").select("*").eq("id", 1).maybeSingle(),
+      supabase
+        .from("secure_records")
+        .select(
+          "id, lot_id, ciphertext, iv, alg, key_version, created_by, created_at, updated_at"
+        )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("incoming_lots")
+        .select("id, delivery_date, supplier_name")
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("user_settings")
+        .select("auto_lock_minutes, wipe_keys_on_idle")
+        .eq("user_id", profile.id)
+        .maybeSingle(),
+    ]);
 
-  if (keyringError) {
+  if (keyringResult.error) {
     schemaNotice =
       "Phase 5 tables (vault_keyrings / secure_records) were not found in Supabase yet. Run the updated db/schema.sql in Supabase SQL Editor.";
-  } else if (keyringData) {
-    keyring = keyringData as VaultKeyring;
+  } else if (keyringResult.data) {
+    keyring = keyringResult.data as VaultKeyring;
   }
 
-  if (!keyringError) {
-    const { data: recordsData } = await supabase
-      .from("secure_records")
-      .select(
-        "id, lot_id, ciphertext, iv, alg, key_version, created_by, created_at, updated_at"
-      )
-      .order("created_at", { ascending: false });
-
-    if (recordsData) {
-      records = recordsData as SecureRecordRow[];
-    }
+  if (!keyringResult.error && recordsResult.data) {
+    records = recordsResult.data as SecureRecordRow[];
   }
 
-  const { data: lotsData } = await supabase
-    .from("incoming_lots")
-    .select("id, delivery_date, supplier_name")
-    .order("created_at", { ascending: false })
-    .limit(50);
-
-  if (lotsData) {
-    lots = lotsData as Pick<
+  if (lotsResult.data) {
+    lots = lotsResult.data as Pick<
       IncomingLot,
       "id" | "delivery_date" | "supplier_name"
     >[];
   }
 
-  const { data: userSettings } = await supabase
-    .from("user_settings")
-    .select("auto_lock_minutes, wipe_keys_on_idle")
-    .eq("user_id", profile.id)
-    .maybeSingle();
-
-  if (userSettings) {
-    autoLockMinutes = Number(userSettings.auto_lock_minutes ?? 15);
-    wipeKeysOnIdle = Boolean(userSettings.wipe_keys_on_idle ?? true);
+  if (userSettingsResult.data) {
+    autoLockMinutes = Number(
+      userSettingsResult.data.auto_lock_minutes ?? 15
+    );
+    wipeKeysOnIdle = Boolean(
+      userSettingsResult.data.wipe_keys_on_idle ?? true
+    );
   }
 
   return (

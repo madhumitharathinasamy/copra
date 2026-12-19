@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import { getAuthProfile, isProfileApproved } from "@/lib/auth/session";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export default async function HomePage() {
   const isConfigured = hasSupabasePublicEnv();
@@ -14,10 +15,8 @@ export default async function HomePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
       <div className="rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
-          CocoShell Pro · Phase 2
-        </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-900">
+        <BrandLogo size="lg" />
+        <h1 className="mt-4 text-3xl font-bold tracking-tight text-stone-900">
           Copra Workspace
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-stone-600">

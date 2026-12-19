@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
@@ -255,6 +256,16 @@ export async function loginAction(
 
     const profile = await fetchProfileByUserId(supabase, authData.user.id);
     approved = isProfileApproved(profile);
+
+    if (approved) {
+      const cookieStore = await cookies();
+      cookieStore.set("copra_pw_entered", "1", {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 20,
+      });
+    }
   } catch (err) {
     return {
       error:

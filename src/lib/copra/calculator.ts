@@ -12,6 +12,7 @@ export interface CopraCalculationInput {
   driverFee: number;
   eathuKooliRatePer1000: number;
   odaiAalRatePer1000: number;
+  otherExpenses?: number;
   huskCount: number;
   huskMarketPrice: number;
   shellWeightKg: number;
@@ -29,6 +30,7 @@ export interface CopraCalculationResult {
   eathuKooliCost: number;
   odaiAalCost: number;
   totalLaborAndTransport: number;
+  otherExpenses: number;
   totalSpend: number;
   huskValue: number;
   shellValue: number;
@@ -74,6 +76,7 @@ export function calculateCopraMaking(
   const driverFee = round2(clampNonNegative(input.driverFee));
   const eathuKooliRate = clampNonNegative(input.eathuKooliRatePer1000);
   const odaiAalRate = clampNonNegative(input.odaiAalRatePer1000);
+  const otherExpenses = round2(clampNonNegative(input.otherExpenses ?? 0));
   const huskCount = clampNonNegative(input.huskCount);
   const huskMarketPrice = clampNonNegative(input.huskMarketPrice);
   const shellWeightKg = clampNonNegative(input.shellWeightKg);
@@ -88,7 +91,9 @@ export function calculateCopraMaking(
   const totalLaborAndTransport = round2(
     vettalCost + uriAalCost + driverFee + eathuKooliCost + odaiAalCost
   );
-  const totalSpend = round2(coconutValue + totalLaborAndTransport);
+  const totalSpend = round2(
+    coconutValue + totalLaborAndTransport + otherExpenses
+  );
 
   const huskValue = round2(huskCount * huskMarketPrice);
   const shellValue = round2(shellWeightKg * shellMarketPrice);
@@ -130,6 +135,7 @@ export function calculateCopraMaking(
     eathuKooliCost,
     odaiAalCost,
     totalLaborAndTransport,
+    otherExpenses,
     totalSpend,
     huskValue,
     shellValue,

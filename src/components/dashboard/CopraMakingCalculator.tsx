@@ -143,6 +143,9 @@ export function CopraMakingCalculator({
       savedBatch?.odai_aal_rate_per_1000 ?? defaultRates.odai_aal_rate_per_1000
     )
   );
+  const [otherExpenses, setOtherExpenses] = useState(
+    String(savedBatch?.other_expenses ?? 0)
+  );
   const [huskCount, setHuskCount] = useState(
     String(savedBatch?.husk_count ?? lot.coconut_count)
   );
@@ -322,6 +325,7 @@ export function CopraMakingCalculator({
     driverFee: Number(driverFee || 0),
     eathuKooliRatePer1000: Number(eathuKooliRate || 0),
     odaiAalRatePer1000: Number(odaiAalRate || 0),
+    otherExpenses: Number(otherExpenses || 0),
     huskCount: Number(huskCount || 0),
     huskMarketPrice: Number(huskMarketPrice || 0),
     shellWeightKg: Number(shellWeightKg || 0),
@@ -418,6 +422,7 @@ export function CopraMakingCalculator({
           driver_fee: driverFee,
           eathu_kooli_rate_per_1000: eathuKooliRate,
           odai_aal_rate_per_1000: odaiAalRate,
+          other_expenses: otherExpenses,
           husk_count: huskCount,
           husk_market_price: huskMarketPrice,
           shell_weight_kg: shellWeightKg,
@@ -1101,8 +1106,8 @@ export function CopraMakingCalculator({
                   >
                     {tLabel(
                       language,
-                      "Your Extra Shell Expense (₹)",
-                      "உங்கள் கூடுதல் ஓடு செலவு (₹)"
+                      "Your Other / Extra Expenses (Actual Amount) (₹)",
+                      "உங்கள் பிற / கூடுதல் செலவுகள் (₹)"
                     )}
                   </label>
                   <input
@@ -1360,6 +1365,34 @@ export function CopraMakingCalculator({
               />
               <p className="mt-1.5 text-xs font-bold text-stone-800">
                 Odai aal Cost: {formatInr(calc.odaiAalCost)}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
+              <label
+                htmlFor="other_expenses"
+                className="block text-xs font-bold text-stone-900"
+              >
+                {tLabel(
+                  language,
+                  "Other Expenses (Actual Amount) (₹)",
+                  "பிற செலவுகள் (உண்மையான தொகை) (₹)"
+                )}
+              </label>
+              <input
+                id="other_expenses"
+                name="other_expenses"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={otherExpenses}
+                onChange={(e) => setOtherExpenses(e.target.value)}
+                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-stone-400 bg-white px-3 py-2 text-sm text-stone-950"
+              />
+              <p className="mt-1.5 text-xs font-bold text-stone-800">
+                {tLabel(language, "Other Expenses", "பிற செலவுகள்")}:{" "}
+                {formatInr(calc.otherExpenses)}
               </p>
             </div>
           </div>
@@ -1792,11 +1825,24 @@ export function CopraMakingCalculator({
                     </dd>
                   </div>
 
+                  <div className="flex items-center justify-between text-xs text-stone-700">
+                    <dt>
+                      {tLabel(
+                        language,
+                        "Other Expenses (Actual Amount)",
+                        "பிற செலவுகள் (உண்மையான தொகை)"
+                      )}
+                    </dt>
+                    <dd className="font-semibold text-stone-900">
+                      {formatInr(calc.otherExpenses)}
+                    </dd>
+                  </div>
+
                   <div className="flex items-center justify-between border-b border-stone-200 pb-2">
                     <dt className="font-semibold text-stone-800">
                       {tLabel(
                         language,
-                        "Father's Total Spend (Coconut + Labor)",
+                        "Father's Total Spend (Coconut + Labor + Other)",
                         "தந்தையார் மொத்த செலவு"
                       )}
                     </dt>
@@ -1947,8 +1993,8 @@ export function CopraMakingCalculator({
                     <dt>
                       {tLabel(
                         language,
-                        "Your Extra Shell Expense",
-                        "உங்கள் கூடுதல் ஓடு செலவு"
+                        "Your Other / Extra Expenses (Actual Amount)",
+                        "உங்கள் பிற / கூடுதல் செலவுகள்"
                       )}
                     </dt>
                     <dd className="font-semibold text-stone-900">
@@ -1959,7 +2005,7 @@ export function CopraMakingCalculator({
                     <dt className="font-semibold text-stone-800">
                       {tLabel(
                         language,
-                        "Your Total Spend (To Father + Extra Expense)",
+                        "Your Total Spend (To Father + Other Expenses)",
                         "உங்கள் மொத்த செலவு"
                       )}
                     </dt>
@@ -2032,7 +2078,8 @@ export function CopraMakingCalculator({
                 </dd>
                 <p className="mt-1 text-xs text-stone-600">
                   Coconuts {formatInr(calc.coconutValue)} + Labor/Transport{" "}
-                  {formatInr(calc.totalLaborAndTransport)}
+                  {formatInr(calc.totalLaborAndTransport)} + Other{" "}
+                  {formatInr(calc.otherExpenses)}
                 </p>
               </div>
 
