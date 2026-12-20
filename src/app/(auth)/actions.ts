@@ -9,6 +9,7 @@ import { fetchProfileByUserId, isProfileApproved } from "@/lib/auth/session";
 export interface AuthFormState {
   error?: string;
   successMessage?: string;
+  needsEmailConfirmation?: boolean;
   fields?: {
     username?: string;
     email?: string;
@@ -244,7 +245,9 @@ export async function loginAction(
         signInError?.message.toLowerCase().includes("email not confirmed")
       ) {
         return {
-          error: "Please confirm your email address before signing in.",
+          error:
+            "Please confirm your email address before signing in. Check your inbox for the verification link, use Resend Confirmation Email below, or ask your Admin to confirm your user in Supabase Authentication -> Users.",
+          needsEmailConfirmation: true,
           fields: preservedFields,
         };
       }
@@ -277,4 +280,82 @@ export async function loginAction(
   }
 
   redirect(approved ? "/dashboard" : "/pending-approval");
+}
+
+export async function resendConfirmationAction(
+  _prevState: AuthFormState,
+  formData: FormData
+): Promise<AuthFormState> {
+  const identifier = String(formData.get("identifier") ?? "").trim();
+  const preservedFields = { identifier };
+
+  if (!hasSupabasePublicEnv()) {
+    return {
+      error:
+        "Supabase environment variables are missing. Configure .env.local first.",
+      fields: preservedFields,
+    };
+  }
+
+  if (!identifier) {
+    return {
+      error: "Enter your username or email first to resend confirmation.",
+      needsEmailConfirmation: true,
+      fields: preservedFields,
+    };
+  }
+
+  try {
+    const supabase = await createClient();
+    let resolvedEmail: string | null = null;
+
+    if (identifier.includes("@")) {
+      resolvedEmail = identifier.toLowerCase();
+    } else {
+      const { data: lookedUpEmail } = await supabase.rpc(
+        "resolve_login_email",
+        { p_identifier: identifier.toLowerCase() }
+      );
+      if (typeof lookedUpEmail === "string" && lookedUpEmail) {
+        resolvedEmail = lookedUpEmail.toLowerCase();
+      }
+    }
+
+    if (!resolvedEmail) {
+      return {
+        error: "Could not find an account matching that username or email.",
+        needsEmailConfirmation: true,
+        fields: preservedFields,
+      };
+    }
+
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: resolvedEmail,
+    });
+
+    if (error) {
+      return {
+        error: `Could not resend confirmation email: ${error.message}`,
+        needsEmailConfirmation: true,
+        fields: preservedFields,
+      };
+    }
+
+    return {
+      successMessage:
+        "Confirmation email sent. Check your inbox (and spam folder), click the link, and then sign in.",
+      needsEmailConfirmation: true,
+      fields: preservedFields,
+    };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? `Failed to resend confirmation: ${err.message}`
+          : "Unexpected error while resending confirmation email.",
+      needsEmailConfirmation: true,
+      fields: preservedFields,
+    };
+  }
 }

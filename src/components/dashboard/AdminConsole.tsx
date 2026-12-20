@@ -173,6 +173,16 @@ export function AdminConsole({
             </tbody>
           </table>
         </div>
+
+        <p className="mt-3 text-xs text-stone-600">
+          Note: Approving a user here grants app access once their email is
+          verified in Supabase Auth. If an approved user sees{" "}
+          <em>&ldquo;Please confirm your email address before signing in.&rdquo;</em>
+          , have them click their verification email (or use{" "}
+          <strong>Resend Confirmation Email</strong> on Login), or confirm
+          them / disable <strong>Confirm email</strong> in Supabase
+          Authentication settings.
+        </p>
       </section>
 
       {/* Section 2: System-Wide Admin Settings */}
