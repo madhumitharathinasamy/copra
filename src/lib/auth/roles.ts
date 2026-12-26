@@ -164,7 +164,11 @@ export function canAccessDashboardPath(
 
   if (
     pathname === "/dashboard/ice-cream-shell" ||
-    pathname.startsWith("/dashboard/ice-cream-shell/")
+    pathname.startsWith("/dashboard/ice-cream-shell/") ||
+    pathname === "/dashboard/ice-cream-shells" ||
+    pathname.startsWith("/dashboard/ice-cream-shells/") ||
+    pathname === "/dashboard/history" ||
+    pathname.startsWith("/dashboard/history/")
   ) {
     return role === "admin" || role === "management";
   }

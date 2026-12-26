@@ -7,5 +7,11 @@ import { getSupabasePublicEnv } from "./env";
  */
 export function createClient() {
   const { supabaseUrl, supabaseKey } = getSupabasePublicEnv();
-  return createBrowserClient(supabaseUrl, supabaseKey);
+  return createBrowserClient(supabaseUrl, supabaseKey, {
+    cookieOptions: {
+      path: "/",
+      sameSite: "lax",
+      maxAge: 400 * 24 * 60 * 60,
+    },
+  });
 }

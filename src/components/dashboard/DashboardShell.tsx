@@ -5,16 +5,27 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { setPreferredLanguageAction } from "@/app/dashboard/actions";
 import {
+  canAccessDashboardPath,
   getDefaultRouteForRole,
   getNavItemsForRole,
   type DashboardNavItem,
 } from "@/lib/auth/roles";
+import {
+  COPRA_NAVIGATE_EVENT,
+  navigateToSection,
+  resolveSectionRoute,
+} from "@/lib/navigation/gemini-nav";
 import { translateRole } from "@/lib/i18n/localize";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import type { PreferredLanguage, ProfileRole } from "@/types/database";
 
 const SIDEBAR_COLLAPSE_KEY = "sidebar_collapsed_v1";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
 
 interface DashboardShellProps {
   role: ProfileRole;
@@ -172,6 +183,65 @@ export function DashboardShell({
   const [activeLanguage, setActiveLanguage] =
     useState<PreferredLanguage>(language);
   const [isSwitchingLang, startLangTransition] = useTransition();
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+
+  // Subtle PWA Install prompt capture (desktop & mobile)
+  useEffect(() => {
+    const isStandalone =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    if (isStandalone) return;
+
+    function onBeforeInstall(e: Event) {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    }
+
+    function onAppInstalled() {
+      setInstallPrompt(null);
+    }
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  async function handleInstallApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      setInstallPrompt(null);
+    }
+  }
+
+  // Gemini / assistant navigation bridge (RBAC-enforced)
+  useEffect(() => {
+    window.navigateToSection = (route: string) => navigateToSection(route);
+
+    function handleAssistantNavigate(e: Event) {
+      const detail = (e as CustomEvent<{ route?: string }>).detail;
+      const target = resolveSectionRoute(detail?.route ?? "");
+      if (!target) return;
+      if (!canAccessDashboardPath(role, target)) return;
+
+      setDrawerOpen(false);
+      if (target !== pathname) {
+        setPendingHref(target);
+      }
+      router.push(target);
+    }
+
+    window.addEventListener(COPRA_NAVIGATE_EVENT, handleAssistantNavigate);
+    return () => {
+      window.removeEventListener(COPRA_NAVIGATE_EVENT, handleAssistantNavigate);
+      delete window.navigateToSection;
+    };
+  }, [role, pathname, router]);
 
   useEffect(() => {
     setActiveLanguage(language);
@@ -423,6 +493,33 @@ export function DashboardShell({
         >
           {iconMode ? (
             <>
+              {installPrompt ? (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallApp()}
+                  title={
+                    activeLanguage === "ta" ? "ஆப் நிறுவு" : "Install App"
+                  }
+                  aria-label="Install CocoShell Pro"
+                  className="inline-flex h-9 w-10 items-center justify-center rounded-lg border border-[#0B4D36]/30 bg-emerald-50 text-[#0B4D36] transition hover:bg-emerald-100"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                </button>
+              ) : null}
               <button
                 type="button"
                 disabled={isSwitchingLang}
@@ -454,6 +551,32 @@ export function DashboardShell({
             </>
           ) : (
             <>
+              {installPrompt ? (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallApp()}
+                  className="inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-xl border border-[#0B4D36]/25 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-[#0B4D36] transition hover:bg-emerald-100"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 shrink-0"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>
+                    {activeLanguage === "ta" ? "ஆப் நிறுவு" : "Install App"}
+                  </span>
+                </button>
+              ) : null}
               <div
                 role="group"
                 aria-label="Language toggle"
@@ -597,6 +720,15 @@ export function DashboardShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {installPrompt ? (
+              <button
+                type="button"
+                onClick={() => void handleInstallApp()}
+                className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-[#0B4D36] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#083A28]"
+              >
+                {activeLanguage === "ta" ? "நிறுவு" : "Install"}
+              </button>
+            ) : null}
             <button
               type="button"
               disabled={isSwitchingLang}

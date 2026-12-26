@@ -99,7 +99,7 @@ export function MobileAppPrompt() {
   return (
     <aside
       aria-label="Mobile App Download Prompt"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-lg rounded-2xl border-2 border-emerald-800 bg-white p-4 shadow-2xl"
+      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-lg rounded-2xl border-2 border-[#0B4D36] bg-white p-4 shadow-2xl"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
