@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getAuthProfile, isProfileApproved } from "@/lib/auth/session";
+import { getDefaultRouteForRole } from "@/lib/auth/roles";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { BrandLogo } from "@/components/BrandLogo";
 
@@ -7,7 +8,11 @@ export default async function LoginPage() {
   const { userId, profile } = await getAuthProfile();
 
   if (userId) {
-    redirect(isProfileApproved(profile) ? "/dashboard" : "/pending-approval");
+    redirect(
+      isProfileApproved(profile)
+        ? getDefaultRouteForRole(profile?.role ?? null)
+        : "/pending-approval"
+    );
   }
 
   return (

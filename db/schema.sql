@@ -12,7 +12,8 @@
 --                  to render an approval-waiting gate.
 --   * father     : Approved executive read-only access (Dashboard + Incoming
 --                  Lots only; read-only profiles/lots; blocked from settings).
---   * staff      : Approved staff access (Dashboard, Incoming Lots, User Settings).
+--   * worker     : Approved worker access (Odaiyal page only; no prices/rates/P&L).
+--   * staff      : Approved staff access (Dashboard, Incoming Lots, Odaiyal, User Settings).
 --   * management : Approved operations management access (Dashboard, Incoming
 --                  Lots, Management Settings, User Settings).
 --   * admin      : Full administrator access (all sections, user approvals,
@@ -38,7 +39,7 @@ alter table public.profiles
 comment on table public.profiles is
   'User profiles linked to auth.users with unique username, admin-gated approval, and role assignment.';
 
--- Idempotent role constraint supporting admin, father, management, and staff
+-- Idempotent role constraint supporting admin, father, management, staff, and worker
 do $$
 declare
   c_name text;
@@ -55,7 +56,7 @@ begin
 
   alter table public.profiles
     add constraint profiles_role_chk
-    check (role is null or role in ('admin', 'father', 'management', 'staff'));
+    check (role is null or role in ('admin', 'father', 'management', 'staff', 'worker'));
 end $$;
 
 -- Idempotent format constraint for username (3-32 chars: a-z, 0-9, _, ., -)
@@ -226,6 +227,39 @@ grant execute on function public.check_signup_availability(text, text) to anon, 
 
 revoke all on function public.resolve_login_email(text) from public;
 grant execute on function public.resolve_login_email(text) to anon, authenticated;
+
+-- Allows an approved admin to mark an approved user's auth.users email as confirmed
+-- so admin-approved accounts can sign in immediately even when email confirmation is on.
+create or replace function public.admin_confirm_user_email(p_target_user_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  if not public.current_user_has_role('admin') then
+    raise exception 'Unauthorized: only approved admins can confirm user emails.';
+  end if;
+
+  update auth.users
+  set email_confirmed_at = coalesce(email_confirmed_at, timezone('utc', now()))
+  where id = p_target_user_id
+    and email_confirmed_at is null;
+
+  return found;
+end;
+$$;
+
+revoke all on function public.admin_confirm_user_email(uuid) from public, anon;
+grant execute on function public.admin_confirm_user_email(uuid) to authenticated;
+
+-- Backfill email confirmation for users already marked approved in public.profiles
+update auth.users u
+set email_confirmed_at = coalesce(u.email_confirmed_at, timezone('utc', now()))
+from public.profiles p
+where p.id = u.id
+  and p.status = 'approved'
+  and u.email_confirmed_at is null;
 
 -- 6. Defense-in-depth trigger preventing non-admins from altering privileged columns
 create or replace function public.protect_profile_privilege_columns()
@@ -432,10 +466,28 @@ create table if not exists public.management_settings (
   voice_entry_enabled boolean not null default false,
   high_contrast_mode boolean not null default false,
   large_touch_targets boolean not null default true,
+  ice_cream_cutting_rate numeric(12,2) not null default 1.05 check (ice_cream_cutting_rate >= 0),
   processing_rules text,
   updated_by uuid references public.profiles (id) on delete set null,
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+alter table public.management_settings
+  add column if not exists ice_cream_cutting_rate numeric(12,2) not null default 1.05;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'management_settings_ic_cutting_rate_nonneg_chk'
+      and conrelid = 'public.management_settings'::regclass
+  ) then
+    alter table public.management_settings
+      add constraint management_settings_ic_cutting_rate_nonneg_chk
+      check (ice_cream_cutting_rate >= 0);
+  end if;
+end $$;
 
 insert into public.management_settings (id)
 values (1)
@@ -548,6 +600,7 @@ create table if not exists public.incoming_lots (
   id bigint generated always as identity primary key,
   delivery_date date not null default current_date,
   supplier_name text not null,
+  supplier_name_ta text,
   coconut_count integer not null default 0 check (coconut_count >= 0),
   coconut_weight_kg numeric(12,2) check (coconut_weight_kg is null or coconut_weight_kg >= 0),
   coconut_market_price numeric(12,2) check (coconut_market_price is null or coconut_market_price >= 0),
@@ -560,6 +613,7 @@ create table if not exists public.incoming_lots (
 -- Idempotent migration when upgrading incoming_lots from earlier schema
 alter table public.incoming_lots
   add column if not exists delivery_date date not null default current_date,
+  add column if not exists supplier_name_ta text,
   add column if not exists coconut_weight_kg numeric(12,2),
   add column if not exists coconut_market_price numeric(12,2),
   drop column if exists moisture_pct,
@@ -808,6 +862,7 @@ returns table (
   default_ice_cream_shell_price numeric(12,2),
   default_reference_copra_rate numeric(12,2),
   default_settlement_copra_rate numeric(12,2),
+  ice_cream_cutting_rate numeric(12,2),
   allow_manual_rate_override boolean
 )
 language plpgsql
@@ -836,8 +891,10 @@ begin
     s.default_ice_cream_shell_price,
     s.default_reference_copra_rate,
     s.default_settlement_copra_rate,
+    coalesce(m.ice_cream_cutting_rate, 1.05)::numeric(12,2),
     s.allow_manual_rate_override
   from public.admin_settings s
+  left join public.management_settings m on m.id = 1
   where s.id = 1;
 end;
 $$;
@@ -886,6 +943,8 @@ create table if not exists public.copra_making_batches (
   amount_to_return_to_father numeric(14,2) not null default 0,
   father_profit_loss numeric(14,2) not null default 0,
   ice_cream_extra_expense numeric(14,2) not null default 0 check (ice_cream_extra_expense >= 0),
+  ice_cream_cutting_rate numeric(12,2) not null default 1.05 check (ice_cream_cutting_rate >= 0),
+  ice_cream_cutting_cost numeric(14,2) not null default 0 check (ice_cream_cutting_cost >= 0),
   ice_cream_copra_return numeric(14,2) not null default 0,
   your_spend numeric(14,2) not null default 0,
   your_return numeric(14,2) not null default 0,
@@ -922,6 +981,8 @@ alter table public.copra_making_batches
   add column if not exists amount_to_return_to_father numeric(14,2) not null default 0,
   add column if not exists father_profit_loss numeric(14,2) not null default 0,
   add column if not exists ice_cream_extra_expense numeric(14,2) not null default 0,
+  add column if not exists ice_cream_cutting_rate numeric(12,2) not null default 1.05,
+  add column if not exists ice_cream_cutting_cost numeric(14,2) not null default 0,
   add column if not exists ice_cream_copra_return numeric(14,2) not null default 0,
   add column if not exists your_spend numeric(14,2) not null default 0,
   add column if not exists your_return numeric(14,2) not null default 0,
@@ -996,6 +1057,26 @@ begin
     alter table public.copra_making_batches
       add constraint copra_batches_other_expenses_nonneg_chk
       check (other_expenses >= 0);
+  end if;
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'copra_batches_ic_cutting_rate_nonneg_chk'
+      and conrelid = 'public.copra_making_batches'::regclass
+  ) then
+    alter table public.copra_making_batches
+      add constraint copra_batches_ic_cutting_rate_nonneg_chk
+      check (ice_cream_cutting_rate >= 0);
+  end if;
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'copra_batches_ic_cutting_cost_nonneg_chk'
+      and conrelid = 'public.copra_making_batches'::regclass
+  ) then
+    alter table public.copra_making_batches
+      add constraint copra_batches_ic_cutting_cost_nonneg_chk
+      check (ice_cream_cutting_cost >= 0);
   end if;
 end $$;
 
@@ -1130,109 +1211,160 @@ create policy "copra_output_batches_delete_mgmt_admin"
     or (select public.current_user_has_role('management'))
   );
 
+-- Optional cleanup for existing deployments that previously enabled fingerprint lock:
+-- drop table if exists public.biometric_challenges;
+-- drop table if exists public.user_biometrics;
+
 -- ============================================================================
--- 11. Biometric / Fingerprint App Lock (WebAuthn Platform Authenticator)
+-- 11. Vettal Workers & Daily Vettal / Odaiyaal Logs (admin, management, staff)
 -- ============================================================================
 
-create table if not exists public.user_biometrics (
+create table if not exists public.vettal_workers (
   id bigint generated always as identity primary key,
-  user_id uuid not null references public.profiles (id) on delete cascade,
-  credential_id text not null unique,
-  public_key_spki text not null,
-  algorithm integer not null default -7 check (algorithm in (-7, -257)),
-  device_label text not null default 'Mobile / Device Fingerprint',
-  last_used_at timestamptz,
-  created_at timestamptz not null default timezone('utc', now())
+  name_en text not null,
+  name_ta text,
+  is_active boolean not null default true,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
 );
 
-create index if not exists user_biometrics_user_id_idx
-  on public.user_biometrics (user_id);
+create unique index if not exists vettal_workers_name_en_lower_uidx
+  on public.vettal_workers (lower(name_en));
 
-alter table public.user_biometrics enable row level security;
-revoke all on table public.user_biometrics from public, anon, authenticated;
-grant select, insert, update, delete on table public.user_biometrics to authenticated;
-grant all on table public.user_biometrics to service_role;
+drop trigger if exists trg_vettal_workers_updated_at on public.vettal_workers;
+create trigger trg_vettal_workers_updated_at
+  before update on public.vettal_workers
+  for each row
+  execute function public.set_profiles_updated_at();
 
-drop policy if exists "user_biometrics_select_own" on public.user_biometrics;
-drop policy if exists "user_biometrics_insert_own_approved" on public.user_biometrics;
-drop policy if exists "user_biometrics_update_own_approved" on public.user_biometrics;
-drop policy if exists "user_biometrics_delete_own" on public.user_biometrics;
+alter table public.vettal_workers enable row level security;
+revoke all on table public.vettal_workers from public, anon, authenticated;
+grant select, insert, update, delete on table public.vettal_workers to authenticated;
+grant all on table public.vettal_workers to service_role;
 
-create policy "user_biometrics_select_own"
-  on public.user_biometrics
+drop policy if exists "vettal_workers_select_ops" on public.vettal_workers;
+drop policy if exists "vettal_workers_insert_ops" on public.vettal_workers;
+drop policy if exists "vettal_workers_update_ops" on public.vettal_workers;
+drop policy if exists "vettal_workers_delete_ops" on public.vettal_workers;
+
+create policy "vettal_workers_select_ops"
+  on public.vettal_workers
   for select
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+    or (select public.current_user_has_role('worker'))
+  );
 
-create policy "user_biometrics_insert_own_approved"
-  on public.user_biometrics
+create policy "vettal_workers_insert_ops"
+  on public.vettal_workers
   for insert
   to authenticated
   with check (
-    (select auth.uid()) = user_id
-    and exists (
-      select 1
-      from public.profiles p
-      where p.id = (select auth.uid())
-        and p.status = 'approved'
-    )
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
   );
 
-create policy "user_biometrics_update_own_approved"
-  on public.user_biometrics
+create policy "vettal_workers_update_ops"
+  on public.vettal_workers
   for update
   to authenticated
-  using ((select auth.uid()) = user_id)
+  using (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+  )
   with check (
-    (select auth.uid()) = user_id
-    and exists (
-      select 1
-      from public.profiles p
-      where p.id = (select auth.uid())
-        and p.status = 'approved'
-    )
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
   );
 
-create policy "user_biometrics_delete_own"
-  on public.user_biometrics
+create policy "vettal_workers_delete_ops"
+  on public.vettal_workers
   for delete
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+  );
 
-create table if not exists public.biometric_challenges (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references public.profiles (id) on delete cascade,
-  challenge text not null,
-  expires_at timestamptz not null,
+create table if not exists public.vettal_entries (
+  id bigint generated always as identity primary key,
+  lot_id bigint not null references public.incoming_lots (id) on delete cascade,
+  work_date date not null default current_date,
+  worker_id bigint references public.vettal_workers (id) on delete set null,
+  worker_name_en text not null,
+  worker_name_ta text,
+  work_type text not null check (work_type in ('coconut_cutting', 'coconut_odaiyaal')),
+  coconuts_taken integer not null default 0 check (coconuts_taken >= 0),
+  count_adjustment integer not null default 0,
+  notes text,
+  created_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default timezone('utc', now())
 );
 
-create index if not exists biometric_challenges_user_idx
-  on public.biometric_challenges (user_id, created_at desc);
+create index if not exists vettal_entries_lot_date_idx
+  on public.vettal_entries (lot_id, work_date desc, id desc);
 
-alter table public.biometric_challenges enable row level security;
-revoke all on table public.biometric_challenges from public, anon, authenticated;
-grant select, insert, delete on table public.biometric_challenges to authenticated;
-grant all on table public.biometric_challenges to service_role;
+alter table public.vettal_entries enable row level security;
+revoke all on table public.vettal_entries from public, anon, authenticated;
+grant select, insert, update, delete on table public.vettal_entries to authenticated;
+grant all on table public.vettal_entries to service_role;
 
-drop policy if exists "biometric_challenges_select_own" on public.biometric_challenges;
-drop policy if exists "biometric_challenges_insert_own" on public.biometric_challenges;
-drop policy if exists "biometric_challenges_delete_own" on public.biometric_challenges;
+drop policy if exists "vettal_entries_select_ops" on public.vettal_entries;
+drop policy if exists "vettal_entries_insert_ops" on public.vettal_entries;
+drop policy if exists "vettal_entries_update_ops" on public.vettal_entries;
+drop policy if exists "vettal_entries_delete_ops" on public.vettal_entries;
 
-create policy "biometric_challenges_select_own"
-  on public.biometric_challenges
+create policy "vettal_entries_select_ops"
+  on public.vettal_entries
   for select
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+    or (select public.current_user_has_role('worker'))
+  );
 
-create policy "biometric_challenges_insert_own"
-  on public.biometric_challenges
+create policy "vettal_entries_insert_ops"
+  on public.vettal_entries
   for insert
   to authenticated
-  with check ((select auth.uid()) = user_id);
+  with check (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+    or (select public.current_user_has_role('worker'))
+  );
 
-create policy "biometric_challenges_delete_own"
-  on public.biometric_challenges
+create policy "vettal_entries_update_ops"
+  on public.vettal_entries
+  for update
+  to authenticated
+  using (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+  )
+  with check (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+  );
+
+create policy "vettal_entries_delete_ops"
+  on public.vettal_entries
   for delete
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select public.current_user_has_role('admin'))
+    or (select public.current_user_has_role('management'))
+    or (select public.current_user_has_role('staff'))
+  );

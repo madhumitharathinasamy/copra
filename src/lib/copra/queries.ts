@@ -1,5 +1,7 @@
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { DEFAULT_COPRA_RATES } from "@/lib/copra/calculator";
 import { FALLBACK_COPRA_RATES, mapRpcCopraRates } from "@/lib/copra/rates";
 import type {
   CopraMakingBatch,
@@ -9,8 +11,41 @@ import type {
   PreferredLanguage,
 } from "@/types/database";
 
+export const LANGUAGE_COOKIE_NAME = "copra_lang";
+
+export const getIceCreamCuttingRate = cache(async (): Promise<number> => {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("management_settings")
+      .select("ice_cream_cutting_rate")
+      .eq("id", 1)
+      .maybeSingle();
+
+    if (!error && data && data.ice_cream_cutting_rate !== undefined && data.ice_cream_cutting_rate !== null) {
+      const rate = Number(data.ice_cream_cutting_rate);
+      if (Number.isFinite(rate) && rate >= 0) {
+        return Math.round(rate * 100) / 100;
+      }
+    }
+  } catch {
+    // Fallback cleanly if the column is not migrated yet.
+  }
+  return DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate;
+});
+
 export const getUserPreferredLanguage = cache(
   async (userId: string): Promise<PreferredLanguage> => {
+    try {
+      const cookieStore = await cookies();
+      const cookieLang = cookieStore.get(LANGUAGE_COOKIE_NAME)?.value;
+      if (cookieLang === "ta" || cookieLang === "en") {
+        return cookieLang;
+      }
+    } catch {
+      // Ignore cookie read errors outside request scope.
+    }
+
     try {
       const supabase = await createClient();
       const { data } = await supabase
@@ -45,9 +80,7 @@ export async function loadCopraWorkspaceLots(): Promise<{
   const [lotsResult, batchesResult] = await Promise.all([
     supabase
       .from("incoming_lots")
-      .select(
-        "id, delivery_date, supplier_name, coconut_count, coconut_weight_kg, coconut_market_price, lot_status, notes, created_by, created_at"
-      )
+      .select("*")
       .order("delivery_date", { ascending: false })
       .order("created_at", { ascending: false }),
     supabase.from("copra_making_batches").select("*"),
@@ -86,9 +119,7 @@ export async function loadCopraLotDetail(lotId: number): Promise<{
     await Promise.all([
       supabase
         .from("incoming_lots")
-        .select(
-          "id, delivery_date, supplier_name, coconut_count, coconut_weight_kg, coconut_market_price, lot_status, notes, created_by, created_at"
-        )
+        .select("*")
         .eq("id", lotId)
         .maybeSingle(),
       supabase
@@ -141,7 +172,24 @@ export async function loadCopraLotDetail(lotId: number): Promise<{
   let defaultRates: CopraMakingDefaultRates = FALLBACK_COPRA_RATES;
   if (!ratesResult.error && ratesResult.data) {
     defaultRates = mapRpcCopraRates(ratesResult.data);
+    const rpcRow = (
+      Array.isArray(ratesResult.data) ? ratesResult.data[0] : ratesResult.data
+    ) as Record<string, unknown> | null | undefined;
+    if (
+      !rpcRow ||
+      rpcRow.ice_cream_cutting_rate === undefined ||
+      rpcRow.ice_cream_cutting_rate === null
+    ) {
+      defaultRates = {
+        ...defaultRates,
+        ice_cream_cutting_rate: await getIceCreamCuttingRate(),
+      };
+    }
   } else if (ratesResult.error) {
+    defaultRates = {
+      ...defaultRates,
+      ice_cream_cutting_rate: await getIceCreamCuttingRate(),
+    };
     schemaNotice =
       schemaNotice ??
       "RPC get_copra_making_default_rates needs the latest db/schema.sql. Run db/schema.sql in Supabase SQL Editor.";

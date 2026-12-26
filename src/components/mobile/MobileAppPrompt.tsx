@@ -111,8 +111,8 @@ export function MobileAppPrompt() {
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-stone-700">
             {apkAvailable
-              ? "Install the app directly for full-screen access and fingerprint unlock."
-              : "Install CocoShell Pro directly to your home screen for full-screen app access and fingerprint unlock."}
+              ? "Install the app directly for full-screen access and stay signed in on your phone."
+              : "Install CocoShell Pro directly to your home screen for full-screen access and stay signed in on your phone."}
           </p>
         </div>
 

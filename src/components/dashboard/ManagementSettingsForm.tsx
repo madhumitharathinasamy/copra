@@ -5,16 +5,19 @@ import {
   updateManagementSettingsAction,
   type ActionFeedbackState,
 } from "@/app/dashboard/actions";
-import type { ManagementSettings } from "@/types/database";
+import { tLabel } from "@/lib/i18n/copra-labels";
+import type { ManagementSettings, PreferredLanguage } from "@/types/database";
 
 const initialFeedback: ActionFeedbackState = {};
 
 export function ManagementSettingsForm({
   settings,
   schemaNotice,
+  language = "en",
 }: {
   settings: ManagementSettings;
   schemaNotice?: string | null;
+  language?: PreferredLanguage;
 }) {
   const [state, formAction, isPending] = useActionState(
     updateManagementSettingsAction,
@@ -24,12 +27,14 @@ export function ManagementSettingsForm({
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
       <h1 className="text-xl font-bold tracking-tight text-stone-900">
-        Management Settings
+        {tLabel(language, "Management Settings", "மேலாண்மை அமைப்புகள்")}
       </h1>
       <p className="mt-1 text-xs text-stone-600">
-        Operational workflows, lot/batch preferences, voice-entry &amp;
-        accessibility preferences, and processing rules for{" "}
-        <code>management</code> and <code>admin</code> users.
+        {tLabel(
+          language,
+          "Operational workflows, lot/batch preferences, voice-entry & accessibility preferences, and processing rules for management and admin users.",
+          "மேலாண்மை மற்றும் நிர்வாகப் பயனர்களுக்கான செயல்பாட்டு விதிகள், தொகுப்பு விருப்பங்கள் மற்றும் வெட்டுக் கூலி அமைப்புகள்."
+        )}
       </p>
 
       {schemaNotice ? (
@@ -50,13 +55,13 @@ export function ManagementSettingsForm({
           </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label
               htmlFor="lot_prefix"
               className="block text-xs font-semibold uppercase tracking-wide text-stone-700"
             >
-              Lot / Batch Prefix
+              {tLabel(language, "Lot / Batch Prefix", "தொகுப்பு முன்னொட்டு")}
             </label>
             <input
               id="lot_prefix"
@@ -74,7 +79,11 @@ export function ManagementSettingsForm({
               htmlFor="default_drying_hours"
               className="block text-xs font-semibold uppercase tracking-wide text-stone-700"
             >
-              Default Drying Cycle (Hours)
+              {tLabel(
+                language,
+                "Default Drying Cycle (Hours)",
+                "இயல்பு காய்ச்சல் நேரம் (மணி)"
+              )}
             </label>
             <input
               id="default_drying_hours"
@@ -86,6 +95,37 @@ export function ManagementSettingsForm({
               defaultValue={settings.default_drying_hours}
               className="mt-1.5 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="ice_cream_cutting_rate"
+              className="block text-xs font-semibold uppercase tracking-wide text-stone-700"
+            >
+              {tLabel(
+                language,
+                "Ice Cream Shell Cutting Rate (₹ / coconut)",
+                "ஐஸ்கிரீம் ஓடு வெட்டும் கூலி (₹ / தேங்காய்)"
+              )}
+            </label>
+            <input
+              id="ice_cream_cutting_rate"
+              name="ice_cream_cutting_rate"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              required
+              defaultValue={settings.ice_cream_cutting_rate}
+              className="mt-1.5 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            />
+            <p className="mt-1 text-[11px] text-stone-600">
+              {tLabel(
+                language,
+                "Charged to Your Total Spend for coconuts chosen for Ice Cream Shell Making (default ₹1.05).",
+                "ஐஸ்கிரீம் ஓடு தயாரிப்புக்கு தேர்ந்தெடுக்கப்பட்ட தேங்காய்களுக்கான வெட்டுக் கூலி (இயல்பு ₹1.05)."
+              )}
+            </p>
           </div>
         </div>
 
@@ -181,7 +221,13 @@ export function ManagementSettingsForm({
           disabled={isPending}
           className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
         >
-          {isPending ? "Saving Preferences..." : "Save Management Settings"}
+          {isPending
+            ? tLabel(language, "Saving Preferences...", "சேமிக்கிறது...")
+            : tLabel(
+                language,
+                "Save Management Settings",
+                "மேலாண்மை அமைப்புகளை சேமி"
+              )}
         </button>
       </form>
     </section>

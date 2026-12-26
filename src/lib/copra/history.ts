@@ -1,3 +1,7 @@
+import {
+  DEFAULT_COPRA_RATES,
+  reconcileSavedBatchTotals,
+} from "@/lib/copra/calculator";
 import type {
   CopraMakingBatch,
   CopraOutputBatch,
@@ -18,6 +22,7 @@ export interface CopraHistoryLotGroup {
   key: string;
   lotId: number;
   ownerName: string;
+  ownerNameTa?: string | null;
   lotDate: string;
   coconutCount: number;
   batches: CopraHistoryBatchEntry[];
@@ -39,6 +44,10 @@ export interface CopraHistoryLotGroup {
   amountToReturnToFather: number;
   fatherTotalReturn: number;
   fatherProfitLoss: number;
+  iceCreamCuttingRate: number;
+  iceCreamCuttingCost: number;
+  iceCreamExtraExpense: number;
+  yourTotalExtraExpense: number;
   yourSpend: number;
   yourReturn: number;
   yourProfitLoss: number;
@@ -68,12 +77,15 @@ export function buildGroupedHistoryLots(params: {
   lots: Array<
     Pick<
       IncomingLot,
-      "id" | "delivery_date" | "supplier_name" | "coconut_count"
+      "id" | "delivery_date" | "supplier_name" | "supplier_name_ta" | "coconut_count"
     >
   >;
   batches: CopraMakingBatch[];
   doneOutputs: CopraOutputBatch[];
+  defaultCuttingRate?: number;
 }): CopraHistoryLotGroup[] {
+  const defaultCuttingRate =
+    params.defaultCuttingRate ?? DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate;
   const lotMap = new Map(params.lots.map((l) => [Number(l.id), l]));
   const parentByLot = new Map(params.batches.map((b) => [Number(b.lot_id), b]));
 
@@ -150,12 +162,18 @@ export function buildGroupedHistoryLots(params: {
     candidates.sort((a, b) => compareDescByTimeAndId(a.time, a.id, b.time, b.id));
     const latest = candidates[0] ?? { time: "", id: parent?.id ?? lotId };
 
+    const coconutCount = Number(lot.coconut_count ?? 0);
+    const reconciled = parent
+      ? reconcileSavedBatchTotals(parent, coconutCount, defaultCuttingRate)
+      : null;
+
     return {
       key: `lot-group-${lotId}`,
       lotId,
       ownerName: lot.supplier_name,
+      ownerNameTa: lot.supplier_name_ta ?? null,
       lotDate: lot.delivery_date,
-      coconutCount: Number(lot.coconut_count ?? 0),
+      coconutCount,
       batches: lotBatches,
       totalCopraWeightKg,
       totalCopraValue,
@@ -163,26 +181,33 @@ export function buildGroupedHistoryLots(params: {
       shellMarketPrice: shellP,
       shellValue: Math.round(shellW * shellP * 100) / 100,
       copraPercentage: Number(parent?.copra_percentage ?? 0),
-      totalSpend: Number(parent?.total_spend ?? 0),
-      totalReturn: Number(parent?.total_return ?? 0),
-      netProfitLoss: Number(parent?.net_profit_loss ?? 0),
+      totalSpend: reconciled ? reconciled.totalSpend : 0,
+      totalReturn: reconciled ? reconciled.totalReturn : 0,
+      netProfitLoss: reconciled ? reconciled.netProfitLoss : 0,
       lotCompleted,
       isIceCreamShell: Boolean(parent?.ice_cream_shell_enabled),
-      iceCreamCoconutCount: Number(parent?.ice_cream_coconut_count ?? 0),
-      remainingCopraCoconuts: Number(parent?.remaining_copra_coconuts ?? 0),
+      iceCreamCoconutCount: reconciled
+        ? reconciled.iceCreamCoconutCount
+        : Number(parent?.ice_cream_coconut_count ?? 0),
+      remainingCopraCoconuts: reconciled
+        ? reconciled.remainingCopraCoconuts
+        : Number(parent?.remaining_copra_coconuts ?? 0),
       selectedShellCount: Number(parent?.selected_shell_count ?? 0),
       iceCreamShellValue: Number(parent?.ice_cream_shell_value ?? 0),
-      amountToReturnToFather: Number(parent?.amount_to_return_to_father ?? 0),
-      fatherTotalReturn:
-        Math.round(
-          (Number(parent?.total_return ?? 0) +
-            Number(parent?.amount_to_return_to_father ?? 0)) *
-            100
-        ) / 100,
-      fatherProfitLoss: Number(parent?.father_profit_loss ?? 0),
-      yourSpend: Number(parent?.your_spend ?? 0),
-      yourReturn: Number(parent?.your_return ?? 0),
-      yourProfitLoss: Number(parent?.your_profit_loss ?? 0),
+      amountToReturnToFather: reconciled
+        ? reconciled.amountToReturnToFather
+        : 0,
+      fatherTotalReturn: reconciled ? reconciled.fatherTotalReturn : 0,
+      fatherProfitLoss: reconciled ? reconciled.fatherProfitLoss : 0,
+      iceCreamCuttingRate: reconciled
+        ? reconciled.iceCreamCuttingRate
+        : defaultCuttingRate,
+      iceCreamCuttingCost: reconciled ? reconciled.iceCreamCuttingCost : 0,
+      iceCreamExtraExpense: reconciled ? reconciled.iceCreamExtraExpense : 0,
+      yourTotalExtraExpense: reconciled ? reconciled.yourTotalExtraExpense : 0,
+      yourSpend: reconciled ? reconciled.yourSpend : 0,
+      yourReturn: reconciled ? reconciled.yourReturn : 0,
+      yourProfitLoss: reconciled ? reconciled.yourProfitLoss : 0,
       latestCompletedAt: latest.time,
       sortId: latest.id,
       note: parent?.notes ?? null,

@@ -63,6 +63,7 @@ function UserApprovalRow({
             <option value="father">father</option>
             <option value="management">management</option>
             <option value="staff">staff</option>
+            <option value="worker">worker</option>
           </select>
 
           <button
@@ -132,8 +133,8 @@ export function AdminConsole({
             <p className="mt-1 text-xs text-stone-600">
               Strictly restricted to <code>role = &apos;admin&apos;</code>.
               Approve pending users and assign <code>admin</code>,{" "}
-              <code>father</code>, <code>management</code>, or{" "}
-              <code>staff</code> roles.
+              <code>father</code>, <code>management</code>,{" "}
+              <code>staff</code>, or <code>worker</code> roles.
             </p>
           </div>
           <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700">

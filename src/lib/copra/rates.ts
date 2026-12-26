@@ -13,6 +13,7 @@ export const FALLBACK_COPRA_RATES: CopraMakingDefaultRates = {
   default_ice_cream_shell_price: DEFAULT_COPRA_RATES.defaultIceCreamShellPrice,
   default_reference_copra_rate: DEFAULT_COPRA_RATES.defaultReferenceCopraRate,
   default_settlement_copra_rate: DEFAULT_COPRA_RATES.defaultSettlementCopraRate,
+  ice_cream_cutting_rate: DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate,
   allow_manual_rate_override: true,
 };
 
@@ -55,6 +56,10 @@ export function mapRpcCopraRates(
     default_settlement_copra_rate: Number(
       row.default_settlement_copra_rate ??
         DEFAULT_COPRA_RATES.defaultSettlementCopraRate
+    ),
+    ice_cream_cutting_rate: Number(
+      row.ice_cream_cutting_rate ??
+        DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate
     ),
     allow_manual_rate_override: Boolean(
       row.allow_manual_rate_override ?? true

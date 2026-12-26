@@ -4,7 +4,9 @@ import { getAuthProfile, isProfileApproved } from "@/lib/auth/session";
 import {
   calculateCopraMaking,
   calculateIceCreamShellSplit,
+  DEFAULT_COPRA_RATES,
 } from "@/lib/copra/calculator";
+import { getIceCreamCuttingRate } from "@/lib/copra/queries";
 import { getTodayIsoDate } from "@/lib/lots/dates";
 import type { CopraOutputBatch } from "@/types/database";
 
@@ -330,6 +332,20 @@ export async function saveCopraBatchFromValues(
     return { status: 400, body: { error: icExtraExpense.error } };
   }
 
+  const defaultCuttingRate = await getIceCreamCuttingRate();
+  const icCuttingRate =
+    values.ice_cream_cutting_rate !== undefined &&
+    values.ice_cream_cutting_rate !== null &&
+    String(values.ice_cream_cutting_rate).trim() !== ""
+      ? parseNonNegative(
+          values.ice_cream_cutting_rate,
+          "Ice cream shell cutting rate (₹ / coconut)"
+        )
+      : { value: defaultCuttingRate };
+  if (icCuttingRate.error) {
+    return { status: 400, body: { error: icCuttingRate.error } };
+  }
+
   const notes = String(values.notes ?? "").trim() || null;
 
   const supabase = await createClient();
@@ -561,6 +577,31 @@ export async function saveCopraBatchFromValues(
     iceCreamEnabled && (completeLot || completeIceCream)
   );
 
+  const { data: existingBatchState } = await supabase
+    .from("copra_making_batches")
+    .select("*")
+    .eq("lot_id", lotId)
+    .maybeSingle();
+
+  const shouldPersistIceCreamFields =
+    iceCreamEnabled || values.ice_cream_shell_enabled === false;
+  const effectiveIceCreamEnabled = shouldPersistIceCreamFields
+    ? iceCreamEnabled
+    : Boolean(existingBatchState?.ice_cream_shell_enabled ?? false);
+  const effectiveIceCreamCoconuts = effectiveIceCreamEnabled
+    ? shouldPersistIceCreamFields
+      ? icCoconuts.value!
+      : Number(existingBatchState?.ice_cream_coconut_count ?? 0)
+    : 0;
+  const effectiveCuttingRate =
+    shouldPersistIceCreamFields && values.ice_cream_cutting_rate !== undefined
+      ? icCuttingRate.value!
+      : Number(
+          existingBatchState?.ice_cream_cutting_rate ??
+            icCuttingRate.value ??
+            DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate
+        );
+
   const calc = calculateCopraMaking({
     coconutCount: lotCoconutCount,
     coconutWeightKg: coconutWeight.value!,
@@ -570,6 +611,8 @@ export async function saveCopraBatchFromValues(
     driverFee: driverFee.value!,
     eathuKooliRatePer1000: eathuKooliRate.value!,
     odaiAalRatePer1000: odaiAalRate.value!,
+    iceCreamShellEnabled: effectiveIceCreamEnabled,
+    iceCreamCoconutCount: effectiveIceCreamCoconuts,
     otherExpenses: otherExpenses.value!,
     huskCount: huskCountRaw,
     huskMarketPrice: huskPrice.value!,
@@ -592,117 +635,128 @@ export async function saveCopraBatchFromValues(
     fatherNormalShellRate: fatherNormalShellRate.value!,
     fatherDeductions: fatherDeductions.value!,
     iceCreamExtraExpense: icExtraExpense.value!,
+    iceCreamCuttingRate: effectiveCuttingRate,
+    iceCreamShellEnabled: effectiveIceCreamEnabled,
   });
 
-  const { data: existingBatchState } = await supabase
-    .from("copra_making_batches")
-    .select(
-      "ice_cream_shell_enabled, ice_cream_coconut_count, remaining_copra_coconuts, selected_shell_count, shell_price_per_shell, ice_cream_shell_value, father_copra_weight_kg, reference_copra_rate, settlement_copra_rate, copra_difference_value, father_normal_shell_weight_kg, father_normal_shell_rate, father_normal_shell_value, father_deductions, amount_to_return_to_father, father_profit_loss, ice_cream_extra_expense, ice_cream_copra_return, your_spend, your_return, your_profit_loss, ice_cream_completed, ice_cream_completed_at"
-    )
-    .eq("lot_id", lotId)
-    .maybeSingle();
+  const upsertPayload: Record<string, unknown> = {
+    lot_id: lotId,
+    coconut_weight_kg: coconutWeight.value!,
+    coconut_market_price: coconutPrice.value!,
+    vettal_rate_per_1000: vettalRate.value!,
+    uri_aal_rate_per_1000: uriAalRate.value!,
+    driver_fee: driverFee.value!,
+    eathu_kooli_rate_per_1000: eathuKooliRate.value!,
+    odai_aal_rate_per_1000: odaiAalRate.value!,
+    other_expenses: calc.otherExpenses,
+    husk_count: huskCountRaw,
+    husk_market_price: huskPrice.value!,
+    shell_weight_kg: shellWeight.value!,
+    shell_market_price: shellPrice.value!,
+    normal_shell_count: normalShellCount,
+    copra_weight_kg: calc.totalCopraWeightKg,
+    copra_market_price: calc.weightedCopraPrice,
+    total_spend: calc.totalSpend,
+    total_return: calc.totalReturn,
+    copra_percentage: calc.copraPercentage,
+    net_profit_loss: calc.netProfitLoss,
+    is_completed: lotIsCompleted,
+    completed_at: lotIsCompleted ? nowIso : null,
+    ice_cream_shell_enabled: shouldPersistIceCreamFields
+      ? iceCreamEnabled
+      : Boolean(existingBatchState?.ice_cream_shell_enabled ?? false),
+    ice_cream_coconut_count: shouldPersistIceCreamFields
+      ? icCalc.iceCreamCoconutCount
+      : Number(existingBatchState?.ice_cream_coconut_count ?? 0),
+    remaining_copra_coconuts: shouldPersistIceCreamFields
+      ? icCalc.remainingCopraCoconuts
+      : Number(
+          existingBatchState?.remaining_copra_coconuts ?? lotCoconutCount
+        ),
+    selected_shell_count: shouldPersistIceCreamFields
+      ? icCalc.selectedShellCount
+      : Number(existingBatchState?.selected_shell_count ?? 0),
+    shell_price_per_shell: shouldPersistIceCreamFields
+      ? icCalc.shellPricePerShell
+      : Number(existingBatchState?.shell_price_per_shell ?? 8),
+    ice_cream_shell_value: shouldPersistIceCreamFields
+      ? icCalc.iceCreamShellValue
+      : Number(existingBatchState?.ice_cream_shell_value ?? 0),
+    father_copra_weight_kg: shouldPersistIceCreamFields
+      ? icCalc.fatherCopraWeightKg
+      : Number(existingBatchState?.father_copra_weight_kg ?? 0),
+    reference_copra_rate: shouldPersistIceCreamFields
+      ? icCalc.referenceCopraRate
+      : Number(existingBatchState?.reference_copra_rate ?? 144),
+    settlement_copra_rate: shouldPersistIceCreamFields
+      ? icCalc.settlementCopraRate
+      : Number(existingBatchState?.settlement_copra_rate ?? 140),
+    copra_difference_value: shouldPersistIceCreamFields
+      ? icCalc.copraDifferenceValue
+      : Number(existingBatchState?.copra_difference_value ?? 0),
+    father_normal_shell_weight_kg: shouldPersistIceCreamFields
+      ? icCalc.fatherNormalShellWeightKg
+      : Number(existingBatchState?.father_normal_shell_weight_kg ?? 0),
+    father_normal_shell_rate: shouldPersistIceCreamFields
+      ? icCalc.fatherNormalShellRate
+      : Number(existingBatchState?.father_normal_shell_rate ?? 0),
+    father_normal_shell_value: shouldPersistIceCreamFields
+      ? icCalc.fatherNormalShellValue
+      : Number(existingBatchState?.father_normal_shell_value ?? 0),
+    father_deductions: shouldPersistIceCreamFields
+      ? icCalc.fatherDeductions
+      : Number(existingBatchState?.father_deductions ?? 0),
+    amount_to_return_to_father: shouldPersistIceCreamFields
+      ? icCalc.amountToReturnToFather
+      : Number(existingBatchState?.amount_to_return_to_father ?? 0),
+    father_profit_loss: shouldPersistIceCreamFields
+      ? icCalc.fatherProfitLoss
+      : Number(existingBatchState?.father_profit_loss ?? 0),
+    ice_cream_extra_expense: shouldPersistIceCreamFields
+      ? icCalc.iceCreamExtraExpense
+      : Number(existingBatchState?.ice_cream_extra_expense ?? 0),
+    ice_cream_cutting_rate: effectiveCuttingRate,
+    ice_cream_cutting_cost: shouldPersistIceCreamFields
+      ? icCalc.iceCreamCuttingCost
+      : Number(existingBatchState?.ice_cream_cutting_cost ?? 0),
+    ice_cream_copra_return: shouldPersistIceCreamFields
+      ? icCalc.iceCreamCopraReturn
+      : Number(existingBatchState?.ice_cream_copra_return ?? 0),
+    your_spend: shouldPersistIceCreamFields
+      ? icCalc.yourSpend
+      : Number(existingBatchState?.your_spend ?? 0),
+    your_return: shouldPersistIceCreamFields
+      ? icCalc.yourReturn
+      : Number(existingBatchState?.your_return ?? 0),
+    your_profit_loss: shouldPersistIceCreamFields
+      ? icCalc.yourProfitLoss
+      : Number(existingBatchState?.your_profit_loss ?? 0),
+    ice_cream_completed: iceCreamIsCompleted,
+    ice_cream_completed_at: iceCreamIsCompleted ? nowIso : null,
+    notes,
+    updated_by: profile.id,
+  };
 
-  const shouldPersistIceCreamFields =
-    iceCreamEnabled || values.ice_cream_shell_enabled === false;
-
-  const { error: upsertError } = await supabase
+  let { error: upsertError } = await supabase
     .from("copra_making_batches")
-    .upsert(
-      {
-        lot_id: lotId,
-        coconut_weight_kg: coconutWeight.value!,
-        coconut_market_price: coconutPrice.value!,
-        vettal_rate_per_1000: vettalRate.value!,
-        uri_aal_rate_per_1000: uriAalRate.value!,
-        driver_fee: driverFee.value!,
-        eathu_kooli_rate_per_1000: eathuKooliRate.value!,
-        odai_aal_rate_per_1000: odaiAalRate.value!,
-        other_expenses: calc.otherExpenses,
-        husk_count: huskCountRaw,
-        husk_market_price: huskPrice.value!,
-        shell_weight_kg: shellWeight.value!,
-        shell_market_price: shellPrice.value!,
-        normal_shell_count: normalShellCount,
-        copra_weight_kg: calc.totalCopraWeightKg,
-        copra_market_price: calc.weightedCopraPrice,
-        total_spend: calc.totalSpend,
-        total_return: calc.totalReturn,
-        copra_percentage: calc.copraPercentage,
-        net_profit_loss: calc.netProfitLoss,
-        is_completed: lotIsCompleted,
-        completed_at: lotIsCompleted ? nowIso : null,
-        ice_cream_shell_enabled: shouldPersistIceCreamFields
-          ? iceCreamEnabled
-          : Boolean(existingBatchState?.ice_cream_shell_enabled ?? false),
-        ice_cream_coconut_count: shouldPersistIceCreamFields
-          ? icCalc.iceCreamCoconutCount
-          : Number(existingBatchState?.ice_cream_coconut_count ?? 0),
-        remaining_copra_coconuts: shouldPersistIceCreamFields
-          ? icCalc.remainingCopraCoconuts
-          : Number(
-              existingBatchState?.remaining_copra_coconuts ?? lotCoconutCount
-            ),
-        selected_shell_count: shouldPersistIceCreamFields
-          ? icCalc.selectedShellCount
-          : Number(existingBatchState?.selected_shell_count ?? 0),
-        shell_price_per_shell: shouldPersistIceCreamFields
-          ? icCalc.shellPricePerShell
-          : Number(existingBatchState?.shell_price_per_shell ?? 8),
-        ice_cream_shell_value: shouldPersistIceCreamFields
-          ? icCalc.iceCreamShellValue
-          : Number(existingBatchState?.ice_cream_shell_value ?? 0),
-        father_copra_weight_kg: shouldPersistIceCreamFields
-          ? icCalc.fatherCopraWeightKg
-          : Number(existingBatchState?.father_copra_weight_kg ?? 0),
-        reference_copra_rate: shouldPersistIceCreamFields
-          ? icCalc.referenceCopraRate
-          : Number(existingBatchState?.reference_copra_rate ?? 144),
-        settlement_copra_rate: shouldPersistIceCreamFields
-          ? icCalc.settlementCopraRate
-          : Number(existingBatchState?.settlement_copra_rate ?? 140),
-        copra_difference_value: shouldPersistIceCreamFields
-          ? icCalc.copraDifferenceValue
-          : Number(existingBatchState?.copra_difference_value ?? 0),
-        father_normal_shell_weight_kg: shouldPersistIceCreamFields
-          ? icCalc.fatherNormalShellWeightKg
-          : Number(existingBatchState?.father_normal_shell_weight_kg ?? 0),
-        father_normal_shell_rate: shouldPersistIceCreamFields
-          ? icCalc.fatherNormalShellRate
-          : Number(existingBatchState?.father_normal_shell_rate ?? 0),
-        father_normal_shell_value: shouldPersistIceCreamFields
-          ? icCalc.fatherNormalShellValue
-          : Number(existingBatchState?.father_normal_shell_value ?? 0),
-        father_deductions: shouldPersistIceCreamFields
-          ? icCalc.fatherDeductions
-          : Number(existingBatchState?.father_deductions ?? 0),
-        amount_to_return_to_father: shouldPersistIceCreamFields
-          ? icCalc.amountToReturnToFather
-          : Number(existingBatchState?.amount_to_return_to_father ?? 0),
-        father_profit_loss: shouldPersistIceCreamFields
-          ? icCalc.fatherProfitLoss
-          : Number(existingBatchState?.father_profit_loss ?? 0),
-        ice_cream_extra_expense: shouldPersistIceCreamFields
-          ? icCalc.iceCreamExtraExpense
-          : Number(existingBatchState?.ice_cream_extra_expense ?? 0),
-        ice_cream_copra_return: shouldPersistIceCreamFields
-          ? icCalc.iceCreamCopraReturn
-          : Number(existingBatchState?.ice_cream_copra_return ?? 0),
-        your_spend: shouldPersistIceCreamFields
-          ? icCalc.yourSpend
-          : Number(existingBatchState?.your_spend ?? 0),
-        your_return: shouldPersistIceCreamFields
-          ? icCalc.yourReturn
-          : Number(existingBatchState?.your_return ?? 0),
-        your_profit_loss: shouldPersistIceCreamFields
-          ? icCalc.yourProfitLoss
-          : Number(existingBatchState?.your_profit_loss ?? 0),
-        ice_cream_completed: iceCreamIsCompleted,
-        ice_cream_completed_at: iceCreamIsCompleted ? nowIso : null,
-        notes,
-        updated_by: profile.id,
-      },
-      { onConflict: "lot_id" }
-    );
+    .upsert(upsertPayload, { onConflict: "lot_id" });
+
+  // Graceful fallback if ice_cream_cutting_rate / ice_cream_cutting_cost columns
+  // have not been added in Supabase yet; calculated totals are still saved accurately.
+  if (
+    upsertError &&
+    (upsertError.code === "42703" ||
+      upsertError.code === "PGRST204" ||
+      upsertError.message.includes("ice_cream_cutting_"))
+  ) {
+    const legacyPayload = { ...upsertPayload };
+    delete legacyPayload.ice_cream_cutting_rate;
+    delete legacyPayload.ice_cream_cutting_cost;
+    const retry = await supabase
+      .from("copra_making_batches")
+      .upsert(legacyPayload, { onConflict: "lot_id" });
+    upsertError = retry.error;
+  }
 
   if (upsertError) {
     return {

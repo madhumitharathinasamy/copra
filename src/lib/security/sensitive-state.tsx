@@ -18,9 +18,20 @@ interface SensitiveStateContextValue {
   clearAllSensitiveState: () => void;
 }
 
-const SensitiveStateContext = createContext<SensitiveStateContextValue | null>(
-  null
-);
+const SENSITIVE_STATE_CTX_KEY = Symbol.for("copra.SensitiveStateContext");
+
+type SensitiveStateContextType = ReturnType<
+  typeof createContext<SensitiveStateContextValue | null>
+>;
+
+const globalForSensitiveCtx = globalThis as typeof globalThis & {
+  [SENSITIVE_STATE_CTX_KEY]?: SensitiveStateContextType;
+};
+
+const SensitiveStateContext: SensitiveStateContextType =
+  globalForSensitiveCtx[SENSITIVE_STATE_CTX_KEY] ??
+  (globalForSensitiveCtx[SENSITIVE_STATE_CTX_KEY] =
+    createContext<SensitiveStateContextValue | null>(null));
 
 function zeroBuffer(value: SensitiveValue) {
   if (value instanceof Uint8Array) {

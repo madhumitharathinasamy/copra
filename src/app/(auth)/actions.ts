@@ -1,10 +1,10 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import { fetchProfileByUserId, isProfileApproved } from "@/lib/auth/session";
+import { getDefaultRouteForRole } from "@/lib/auth/roles";
 
 export interface AuthFormState {
   error?: string;
@@ -203,6 +203,7 @@ export async function loginAction(
   }
 
   let approved = false;
+  let targetRoute = "/dashboard";
 
   try {
     const supabase = await createClient();
@@ -259,15 +260,8 @@ export async function loginAction(
 
     const profile = await fetchProfileByUserId(supabase, authData.user.id);
     approved = isProfileApproved(profile);
-
     if (approved) {
-      const cookieStore = await cookies();
-      cookieStore.set("copra_pw_entered", "1", {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 20,
-      });
+      targetRoute = getDefaultRouteForRole(profile?.role ?? null);
     }
   } catch (err) {
     return {
@@ -279,7 +273,7 @@ export async function loginAction(
     };
   }
 
-  redirect(approved ? "/dashboard" : "/pending-approval");
+  redirect(approved ? targetRoute : "/pending-approval");
 }
 
 export async function resendConfirmationAction(

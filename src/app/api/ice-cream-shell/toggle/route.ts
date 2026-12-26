@@ -6,6 +6,7 @@ import {
   calculateCopraMaking,
   calculateIceCreamShellSplit,
 } from "@/lib/copra/calculator";
+import { getIceCreamCuttingRate } from "@/lib/copra/queries";
 import { FALLBACK_COPRA_RATES, mapRpcCopraRates } from "@/lib/copra/rates";
 import type { CopraMakingBatch } from "@/types/database";
 
@@ -76,6 +77,25 @@ export async function POST(request: NextRequest) {
     );
     if (ratesData) {
       defaultRates = mapRpcCopraRates(ratesData);
+      const rpcRow = (Array.isArray(ratesData) ? ratesData[0] : ratesData) as
+        | Record<string, unknown>
+        | null
+        | undefined;
+      if (
+        !rpcRow ||
+        rpcRow.ice_cream_cutting_rate === undefined ||
+        rpcRow.ice_cream_cutting_rate === null
+      ) {
+        defaultRates = {
+          ...defaultRates,
+          ice_cream_cutting_rate: await getIceCreamCuttingRate(),
+        };
+      }
+    } else {
+      defaultRates = {
+        ...defaultRates,
+        ice_cream_cutting_rate: await getIceCreamCuttingRate(),
+      };
     }
 
     const existing = existingBatchData as CopraMakingBatch | null;
@@ -117,6 +137,13 @@ export async function POST(request: NextRequest) {
       existing?.copra_market_price ?? defaultRates.default_copra_rate
     );
 
+    const iceCreamCoconuts = enabled
+      ? Number(existing?.ice_cream_coconut_count || totalCoconuts)
+      : Number(existing?.ice_cream_coconut_count ?? 0);
+    const iceCreamCuttingRate = Number(
+      existing?.ice_cream_cutting_rate ?? defaultRates.ice_cream_cutting_rate
+    );
+
     const baseCalc = calculateCopraMaking({
       coconutCount: totalCoconuts,
       coconutWeightKg,
@@ -126,6 +153,8 @@ export async function POST(request: NextRequest) {
       driverFee,
       eathuKooliRatePer1000: eathuKooliRate,
       odaiAalRatePer1000: odaiAalRate,
+      iceCreamShellEnabled: enabled,
+      iceCreamCoconutCount: enabled ? iceCreamCoconuts : 0,
       otherExpenses,
       huskCount,
       huskMarketPrice,
@@ -134,10 +163,6 @@ export async function POST(request: NextRequest) {
       copraWeightKg,
       copraMarketPrice,
     });
-
-    const iceCreamCoconuts = enabled
-      ? Number(existing?.ice_cream_coconut_count || totalCoconuts)
-      : Number(existing?.ice_cream_coconut_count ?? 0);
     const selectedShells = enabled
       ? Number(existing?.selected_shell_count || iceCreamCoconuts)
       : Number(existing?.selected_shell_count ?? 0);
@@ -178,57 +203,75 @@ export async function POST(request: NextRequest) {
       fatherNormalShellRate,
       fatherDeductions,
       iceCreamExtraExpense: extraExpense,
+      iceCreamCuttingRate,
+      iceCreamShellEnabled: enabled,
     });
 
-    const { error: upsertError } = await supabase
+    const upsertPayload: Record<string, unknown> = {
+      lot_id: lotId,
+      coconut_weight_kg: coconutWeightKg,
+      coconut_market_price: coconutMarketPrice,
+      vettal_rate_per_1000: vettalRate,
+      uri_aal_rate_per_1000: uriAalRate,
+      driver_fee: driverFee,
+      eathu_kooli_rate_per_1000: eathuKooliRate,
+      odai_aal_rate_per_1000: odaiAalRate,
+      other_expenses: baseCalc.otherExpenses,
+      husk_count: huskCount,
+      husk_market_price: huskMarketPrice,
+      shell_weight_kg: shellWeightKg,
+      shell_market_price: shellMarketPrice,
+      normal_shell_count: existing?.normal_shell_count ?? null,
+      copra_weight_kg: baseCalc.totalCopraWeightKg,
+      copra_market_price: baseCalc.weightedCopraPrice,
+      total_spend: baseCalc.totalSpend,
+      total_return: baseCalc.totalReturn,
+      copra_percentage: baseCalc.copraPercentage,
+      net_profit_loss: baseCalc.netProfitLoss,
+      ice_cream_shell_enabled: enabled,
+      ice_cream_coconut_count: icCalc.iceCreamCoconutCount,
+      remaining_copra_coconuts: icCalc.remainingCopraCoconuts,
+      selected_shell_count: icCalc.selectedShellCount,
+      shell_price_per_shell: icCalc.shellPricePerShell,
+      ice_cream_shell_value: icCalc.iceCreamShellValue,
+      father_copra_weight_kg: icCalc.fatherCopraWeightKg,
+      reference_copra_rate: icCalc.referenceCopraRate,
+      settlement_copra_rate: icCalc.settlementCopraRate,
+      copra_difference_value: icCalc.copraDifferenceValue,
+      father_normal_shell_weight_kg: icCalc.fatherNormalShellWeightKg,
+      father_normal_shell_rate: icCalc.fatherNormalShellRate,
+      father_normal_shell_value: icCalc.fatherNormalShellValue,
+      father_deductions: icCalc.fatherDeductions,
+      amount_to_return_to_father: icCalc.amountToReturnToFather,
+      father_profit_loss: icCalc.fatherProfitLoss,
+      ice_cream_extra_expense: icCalc.iceCreamExtraExpense,
+      ice_cream_cutting_rate: icCalc.iceCreamCuttingRate,
+      ice_cream_cutting_cost: icCalc.iceCreamCuttingCost,
+      ice_cream_copra_return: icCalc.iceCreamCopraReturn,
+      your_spend: icCalc.yourSpend,
+      your_return: icCalc.yourReturn,
+      your_profit_loss: icCalc.yourProfitLoss,
+      updated_by: profile.id,
+    };
+
+    let { error: upsertError } = await supabase
       .from("copra_making_batches")
-      .upsert(
-        {
-          lot_id: lotId,
-          coconut_weight_kg: coconutWeightKg,
-          coconut_market_price: coconutMarketPrice,
-          vettal_rate_per_1000: vettalRate,
-          uri_aal_rate_per_1000: uriAalRate,
-          driver_fee: driverFee,
-          eathu_kooli_rate_per_1000: eathuKooliRate,
-          odai_aal_rate_per_1000: odaiAalRate,
-          other_expenses: baseCalc.otherExpenses,
-          husk_count: huskCount,
-          husk_market_price: huskMarketPrice,
-          shell_weight_kg: shellWeightKg,
-          shell_market_price: shellMarketPrice,
-          normal_shell_count: existing?.normal_shell_count ?? null,
-          copra_weight_kg: baseCalc.totalCopraWeightKg,
-          copra_market_price: baseCalc.weightedCopraPrice,
-          total_spend: baseCalc.totalSpend,
-          total_return: baseCalc.totalReturn,
-          copra_percentage: baseCalc.copraPercentage,
-          net_profit_loss: baseCalc.netProfitLoss,
-          ice_cream_shell_enabled: enabled,
-          ice_cream_coconut_count: icCalc.iceCreamCoconutCount,
-          remaining_copra_coconuts: icCalc.remainingCopraCoconuts,
-          selected_shell_count: icCalc.selectedShellCount,
-          shell_price_per_shell: icCalc.shellPricePerShell,
-          ice_cream_shell_value: icCalc.iceCreamShellValue,
-          father_copra_weight_kg: icCalc.fatherCopraWeightKg,
-          reference_copra_rate: icCalc.referenceCopraRate,
-          settlement_copra_rate: icCalc.settlementCopraRate,
-          copra_difference_value: icCalc.copraDifferenceValue,
-          father_normal_shell_weight_kg: icCalc.fatherNormalShellWeightKg,
-          father_normal_shell_rate: icCalc.fatherNormalShellRate,
-          father_normal_shell_value: icCalc.fatherNormalShellValue,
-          father_deductions: icCalc.fatherDeductions,
-          amount_to_return_to_father: icCalc.amountToReturnToFather,
-          father_profit_loss: icCalc.fatherProfitLoss,
-          ice_cream_extra_expense: icCalc.iceCreamExtraExpense,
-          ice_cream_copra_return: icCalc.iceCreamCopraReturn,
-          your_spend: icCalc.yourSpend,
-          your_return: icCalc.yourReturn,
-          your_profit_loss: icCalc.yourProfitLoss,
-          updated_by: profile.id,
-        },
-        { onConflict: "lot_id" }
-      );
+      .upsert(upsertPayload, { onConflict: "lot_id" });
+
+    if (
+      upsertError &&
+      (upsertError.code === "42703" ||
+        upsertError.code === "PGRST204" ||
+        upsertError.message.includes("ice_cream_cutting_"))
+    ) {
+      const legacyPayload = { ...upsertPayload };
+      delete legacyPayload.ice_cream_cutting_rate;
+      delete legacyPayload.ice_cream_cutting_cost;
+      const retry = await supabase
+        .from("copra_making_batches")
+        .upsert(legacyPayload, { onConflict: "lot_id" });
+      upsertError = retry.error;
+    }
 
     if (upsertError) {
       return NextResponse.json(

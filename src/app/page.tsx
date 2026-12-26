@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import { getAuthProfile, isProfileApproved } from "@/lib/auth/session";
+import { getDefaultRouteForRole } from "@/lib/auth/roles";
 import { BrandLogo } from "@/components/BrandLogo";
 
 export default async function HomePage() {
@@ -9,7 +10,11 @@ export default async function HomePage() {
   const { userId, profile } = await getAuthProfile();
 
   if (userId) {
-    redirect(isProfileApproved(profile) ? "/dashboard" : "/pending-approval");
+    redirect(
+      isProfileApproved(profile)
+        ? getDefaultRouteForRole(profile?.role ?? null)
+        : "/pending-approval"
+    );
   }
 
   return (

@@ -25,9 +25,7 @@ export default async function IncomingLotsPage() {
   const [lotsResult, mgmtResult, batchesResult, language] = await Promise.all([
     supabase
       .from("incoming_lots")
-      .select(
-        "id, delivery_date, supplier_name, coconut_count, coconut_weight_kg, coconut_market_price, lot_status, notes, created_by, created_at"
-      )
+      .select("*")
       .order("delivery_date", { ascending: false })
       .order("created_at", { ascending: false }),
     isOpsRole
@@ -40,9 +38,7 @@ export default async function IncomingLotsPage() {
     isOpsRole
       ? supabase.from("copra_making_batches").select("*")
       : Promise.resolve({ data: null }),
-    profile.role !== "father"
-      ? getUserPreferredLanguage(profile.id)
-      : Promise.resolve<PreferredLanguage>("en"),
+    getUserPreferredLanguage(profile.id),
   ]);
 
   const { data, error } = lotsResult;

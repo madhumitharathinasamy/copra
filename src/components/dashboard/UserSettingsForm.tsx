@@ -6,7 +6,6 @@ import {
   type ActionFeedbackState,
 } from "@/app/dashboard/actions";
 import { useSensitiveState } from "@/lib/security/sensitive-state";
-import { BiometricSettingsCard } from "@/components/dashboard/BiometricSettingsCard";
 import type { PreferredLanguage, Profile, UserSettings } from "@/types/database";
 
 const initialFeedback: ActionFeedbackState = {};
@@ -239,8 +238,6 @@ export function UserSettingsForm({
         </button>
       </form>
     </section>
-
-      <BiometricSettingsCard isTamil={isTamil} />
     </div>
   );
 }

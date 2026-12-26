@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import {
+  DEFAULT_COPRA_RATES,
+  reconcileSavedBatchTotals,
+} from "@/lib/copra/calculator";
 import { COPRA_BILINGUAL, tLabel } from "@/lib/i18n/copra-labels";
+import { getLocalizedLotOwner } from "@/lib/i18n/localize";
 import type {
   CopraMakingBatch,
   IncomingLot,
@@ -24,6 +29,7 @@ interface CopraLotCardsGridProps {
   batchesByLotId: Record<number, CopraMakingBatch>;
   section: "copra" | "ice-cream";
   language?: PreferredLanguage;
+  defaultCuttingRate?: number;
   emptyMessage?: string;
 }
 
@@ -32,6 +38,7 @@ export function CopraLotCardsGrid({
   batchesByLotId,
   section,
   language = "en",
+  defaultCuttingRate = DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate,
   emptyMessage,
 }: CopraLotCardsGridProps) {
   const router = useRouter();
@@ -105,7 +112,15 @@ export function CopraLotCardsGrid({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {lots.map((lot) => {
           const saved = batchesByLotId[lot.id];
+          const reconciled = saved
+            ? reconcileSavedBatchTotals(
+                saved,
+                lot.coconut_count,
+                defaultCuttingRate
+              )
+            : null;
           const isIceCreamSection = section === "ice-cream";
+          const ownerLabel = getLocalizedLotOwner(language, lot);
           const isCurrentlyEnabled = Boolean(
             saved?.ice_cream_shell_enabled ?? isIceCreamSection
           );
@@ -126,7 +141,7 @@ export function CopraLotCardsGrid({
               <Link href={targetHref} prefetch={true} className="group block">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-bold text-stone-950">
-                    {lot.supplier_name}
+                    {ownerLabel}
                   </h2>
                   <span className="font-mono text-xs text-stone-600">
                     {lot.delivery_date}
@@ -229,28 +244,28 @@ export function CopraLotCardsGrid({
                           COPRA_BILINGUAL.openCalculator.ta
                         )}
                   </span>
-                  {saved ? (
+                  {saved && reconciled ? (
                     isIceCreamSection ? (
                       <span
                         className={
-                          Number(saved.your_profit_loss ?? 0) >= 0
+                          reconciled.yourProfitLoss >= 0
                             ? "text-emerald-800"
                             : "text-red-700"
                         }
                       >
                         {tLabel(language, "Your Net", "உங்கள் நிகரம்")}:{" "}
-                        {formatInr(Number(saved.your_profit_loss ?? 0))}
+                        {formatInr(reconciled.yourProfitLoss)}
                       </span>
                     ) : (
                       <span
                         className={
-                          Number(saved.net_profit_loss ?? 0) >= 0
+                          reconciled.netProfitLoss >= 0
                             ? "text-emerald-800"
                             : "text-red-700"
                         }
                       >
                         {tLabel(language, "Saved", "சேமிக்கப்பட்டது")}:{" "}
-                        {formatInr(Number(saved.net_profit_loss ?? 0))}
+                        {formatInr(reconciled.netProfitLoss)}
                       </span>
                     )
                   ) : (
@@ -277,7 +292,7 @@ export function CopraLotCardsGrid({
                     language,
                     COPRA_BILINGUAL.iceCreamToggleLabel.en,
                     COPRA_BILINGUAL.iceCreamToggleLabel.ta
-                  )} — ${lot.supplier_name}`}
+                  )} — ${ownerLabel}`}
                   disabled={isBusy}
                   onClick={() =>
                     void handleToggleIceCream(lot.id, !isCurrentlyEnabled)

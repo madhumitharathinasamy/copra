@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireDashboardRole } from "@/lib/auth/session";
 import { CopraLotCardsGrid } from "@/components/dashboard/CopraLotCardsGrid";
 import {
+  getIceCreamCuttingRate,
   getUserPreferredLanguage,
   loadCopraWorkspaceLots,
 } from "@/lib/copra/queries";
@@ -11,10 +12,12 @@ import type { CopraMakingBatch } from "@/types/database";
 export default async function IceCreamShellListPage() {
   const profile = await requireDashboardRole(["admin", "management"]);
 
-  const [{ lots, batches, schemaNotice }, language] = await Promise.all([
-    loadCopraWorkspaceLots(),
-    getUserPreferredLanguage(profile.id),
-  ]);
+  const [{ lots, batches, schemaNotice }, language, cuttingRate] =
+    await Promise.all([
+      loadCopraWorkspaceLots(),
+      getUserPreferredLanguage(profile.id),
+      getIceCreamCuttingRate(),
+    ]);
 
   const batchesByLotId: Record<number, CopraMakingBatch> = {};
   for (const batch of batches) {
@@ -89,6 +92,7 @@ export default async function IceCreamShellListPage() {
           batchesByLotId={batchesByLotId}
           section="ice-cream"
           language={language}
+          defaultCuttingRate={cuttingRate}
           emptyMessage={tLabel(
             language,
             "No lots moved to Ice Cream Shell Making yet. Turn on 'Ice Cream Shell Produce' on any Copra Making lot card.",

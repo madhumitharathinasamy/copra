@@ -12,6 +12,8 @@ export interface CopraCalculationInput {
   driverFee: number;
   eathuKooliRatePer1000: number;
   odaiAalRatePer1000: number;
+  iceCreamShellEnabled?: boolean;
+  iceCreamCoconutCount?: number;
   otherExpenses?: number;
   huskCount: number;
   huskMarketPrice: number;
@@ -28,6 +30,7 @@ export interface CopraCalculationResult {
   uriAalCost: number;
   driverFee: number;
   eathuKooliCost: number;
+  odaiAalCoconuts: number;
   odaiAalCost: number;
   totalLaborAndTransport: number;
   otherExpenses: number;
@@ -54,6 +57,7 @@ export const DEFAULT_COPRA_RATES = {
   defaultIceCreamShellPrice: 8,
   defaultReferenceCopraRate: 144,
   defaultSettlementCopraRate: 140,
+  defaultIceCreamCuttingRate: 1.05,
 } as const;
 
 function round2(value: number): number {
@@ -86,7 +90,15 @@ export function calculateCopraMaking(
   const vettalCost = round2(coconutCount * vettalRate);
   const uriAalCost = round2(coconutCount * uriAalRate);
   const eathuKooliCost = round2(coconutCount * eathuKooliRate);
-  const odaiAalCost = round2(coconutCount * odaiAalRate);
+  const safeTotalCoconuts = Math.max(0, Math.floor(coconutCount));
+  const splitIceCreamCoconuts = input.iceCreamShellEnabled
+    ? Math.min(
+        Math.floor(clampNonNegative(input.iceCreamCoconutCount ?? 0)),
+        safeTotalCoconuts
+      )
+    : 0;
+  const odaiAalCoconuts = Math.max(0, safeTotalCoconuts - splitIceCreamCoconuts);
+  const odaiAalCost = round2(odaiAalCoconuts * odaiAalRate);
 
   const totalLaborAndTransport = round2(
     vettalCost + uriAalCost + driverFee + eathuKooliCost + odaiAalCost
@@ -133,6 +145,7 @@ export function calculateCopraMaking(
     uriAalCost,
     driverFee,
     eathuKooliCost,
+    odaiAalCoconuts,
     odaiAalCost,
     totalLaborAndTransport,
     otherExpenses,
@@ -159,6 +172,8 @@ export interface IceCreamShellInput {
   fatherNormalShellRate: number;
   fatherDeductions: number;
   iceCreamExtraExpense: number;
+  iceCreamCuttingRate?: number;
+  iceCreamShellEnabled?: boolean;
 }
 
 export interface IceCreamShellResult {
@@ -182,7 +197,10 @@ export interface IceCreamShellResult {
   fatherTotalReturn: number;
   fatherTotalSpend: number;
   fatherProfitLoss: number;
+  iceCreamCuttingRate: number;
+  iceCreamCuttingCost: number;
   iceCreamExtraExpense: number;
+  yourTotalExtraExpense: number;
   iceCreamCopraReturn: number;
   yourSpend: number;
   yourReturn: number;
@@ -238,11 +256,21 @@ export function calculateIceCreamShellSplit(
   const fatherTotalSpend = round2(baseCalc.totalSpend);
   const fatherProfitLoss = round2(fatherTotalReturn - fatherTotalSpend);
 
+  const iceCreamCuttingRate = clampNonNegative(
+    input.iceCreamCuttingRate ?? DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate
+  );
+  const cuttingEnabled = input.iceCreamShellEnabled ?? true;
+  const iceCreamCuttingCost = cuttingEnabled
+    ? round2(iceCreamCoconutCount * iceCreamCuttingRate)
+    : 0;
   const iceCreamExtraExpense = round2(
     clampNonNegative(input.iceCreamExtraExpense)
   );
+  const yourTotalExtraExpense = round2(
+    iceCreamCuttingCost + iceCreamExtraExpense
+  );
   const iceCreamCopraReturn = 0;
-  const yourSpend = round2(amountToReturnToFather + iceCreamExtraExpense);
+  const yourSpend = round2(amountToReturnToFather + yourTotalExtraExpense);
   const yourReturn = round2(iceCreamShellValue);
   const yourProfitLoss = round2(yourReturn - yourSpend);
 
@@ -267,10 +295,203 @@ export function calculateIceCreamShellSplit(
     fatherTotalReturn,
     fatherTotalSpend,
     fatherProfitLoss,
+    iceCreamCuttingRate,
+    iceCreamCuttingCost,
     iceCreamExtraExpense,
+    yourTotalExtraExpense,
     iceCreamCopraReturn,
     yourSpend,
     yourReturn,
     yourProfitLoss,
+  };
+}
+
+export interface ReconciledBatchTotals {
+  isIceCreamShell: boolean;
+  iceCreamCoconutCount: number;
+  remainingCopraCoconuts: number;
+  odaiAalCoconuts: number;
+  odaiAalCost: number;
+  totalSpend: number;
+  totalReturn: number;
+  netProfitLoss: number;
+  amountToReturnToFather: number;
+  fatherTotalReturn: number;
+  fatherProfitLoss: number;
+  iceCreamCuttingRate: number;
+  iceCreamCuttingCost: number;
+  iceCreamExtraExpense: number;
+  yourTotalExtraExpense: number;
+  yourSpend: number;
+  yourReturn: number;
+  yourProfitLoss: number;
+}
+
+/**
+ * Reconciles persisted copra_making_batches rows with the split Odai aal /
+ * Ice Cream cutting labor rule so Dashboard, Cards, and History always agree
+ * for both newly saved lots and older pre-split rows.
+ */
+export function reconcileSavedBatchTotals(
+  row: {
+    odai_aal_rate_per_1000?: number | string | null;
+    total_spend?: number | string | null;
+    total_return?: number | string | null;
+    net_profit_loss?: number | string | null;
+    ice_cream_shell_enabled?: boolean | null;
+    ice_cream_coconut_count?: number | string | null;
+    remaining_copra_coconuts?: number | string | null;
+    amount_to_return_to_father?: number | string | null;
+    father_profit_loss?: number | string | null;
+    ice_cream_extra_expense?: number | string | null;
+    ice_cream_cutting_rate?: number | string | null;
+    ice_cream_cutting_cost?: number | string | null;
+    your_spend?: number | string | null;
+    your_return?: number | string | null;
+    your_profit_loss?: number | string | null;
+  },
+  lotCoconutCount: number,
+  defaultCuttingRate: number = DEFAULT_COPRA_RATES.defaultIceCreamCuttingRate
+): ReconciledBatchTotals {
+  const safeTotalCoconuts = Math.max(0, Math.floor(clampNonNegative(lotCoconutCount)));
+  const normalOdaiRate = clampNonNegative(Number(row.odai_aal_rate_per_1000 ?? 0));
+  const storedTotalSpend = round2(Number(row.total_spend ?? 0));
+  const storedTotalReturn = round2(Number(row.total_return ?? 0));
+  const storedNetProfitLoss = round2(Number(row.net_profit_loss ?? 0));
+  const isIceCreamShell = Boolean(row.ice_cream_shell_enabled);
+
+  if (!isIceCreamShell) {
+    return {
+      isIceCreamShell: false,
+      iceCreamCoconutCount: 0,
+      remainingCopraCoconuts: safeTotalCoconuts,
+      odaiAalCoconuts: safeTotalCoconuts,
+      odaiAalCost: round2(safeTotalCoconuts * normalOdaiRate),
+      totalSpend: storedTotalSpend,
+      totalReturn: storedTotalReturn,
+      netProfitLoss: storedNetProfitLoss,
+      amountToReturnToFather: 0,
+      fatherTotalReturn: storedTotalReturn,
+      fatherProfitLoss: storedNetProfitLoss,
+      iceCreamCuttingRate: clampNonNegative(defaultCuttingRate),
+      iceCreamCuttingCost: 0,
+      iceCreamExtraExpense: 0,
+      yourTotalExtraExpense: 0,
+      yourSpend: 0,
+      yourReturn: 0,
+      yourProfitLoss: 0,
+    };
+  }
+
+  const iceCreamCoconutCount = Math.min(
+    Math.floor(clampNonNegative(Number(row.ice_cream_coconut_count ?? 0))),
+    safeTotalCoconuts
+  );
+  const remainingCopraCoconuts = Math.max(0, safeTotalCoconuts - iceCreamCoconutCount);
+  const amountToReturnToFather = round2(Number(row.amount_to_return_to_father ?? 0));
+  const fatherTotalReturn = round2(storedTotalReturn + amountToReturnToFather);
+  const otherExtra = round2(clampNonNegative(Number(row.ice_cream_extra_expense ?? 0)));
+  const storedYourSpend = round2(Number(row.your_spend ?? 0));
+  const storedYourReturn = round2(Number(row.your_return ?? 0));
+  const storedYourProfitLoss = round2(Number(row.your_profit_loss ?? 0));
+  const storedFatherProfitLoss = round2(Number(row.father_profit_loss ?? 0));
+
+  const cuttingRate = clampNonNegative(
+    row.ice_cream_cutting_rate !== undefined && row.ice_cream_cutting_rate !== null
+      ? Number(row.ice_cream_cutting_rate)
+      : defaultCuttingRate
+  );
+  const expectedCuttingCost = round2(iceCreamCoconutCount * cuttingRate);
+  const impliedExtraInYourSpend = round2(
+    storedYourSpend - amountToReturnToFather - otherExtra
+  );
+  const hasSavedCuttingCol =
+    row.ice_cream_cutting_cost !== undefined &&
+    row.ice_cream_cutting_cost !== null;
+  const savedCuttingColVal = hasSavedCuttingCol
+    ? round2(clampNonNegative(Number(row.ice_cream_cutting_cost)))
+    : null;
+
+  // Case 1: Saved with the new split columns (cutting cost matches stored spend delta)
+  if (
+    savedCuttingColVal !== null &&
+    Math.abs(impliedExtraInYourSpend - savedCuttingColVal) <= 0.02 &&
+    (savedCuttingColVal > 0 || expectedCuttingCost === 0)
+  ) {
+    return {
+      isIceCreamShell: true,
+      iceCreamCoconutCount,
+      remainingCopraCoconuts,
+      odaiAalCoconuts: remainingCopraCoconuts,
+      odaiAalCost: round2(remainingCopraCoconuts * normalOdaiRate),
+      totalSpend: storedTotalSpend,
+      totalReturn: storedTotalReturn,
+      netProfitLoss: storedNetProfitLoss,
+      amountToReturnToFather,
+      fatherTotalReturn,
+      fatherProfitLoss: storedFatherProfitLoss,
+      iceCreamCuttingRate: cuttingRate,
+      iceCreamCuttingCost: savedCuttingColVal,
+      iceCreamExtraExpense: otherExtra,
+      yourTotalExtraExpense: round2(savedCuttingColVal + otherExtra),
+      yourSpend: storedYourSpend,
+      yourReturn: storedYourReturn,
+      yourProfitLoss: storedYourProfitLoss,
+    };
+  }
+
+  // Case 2: Legacy pre-split row (your_spend had no cutting labor included yet)
+  if (Math.abs(impliedExtraInYourSpend) <= 0.02 && iceCreamCoconutCount > 0) {
+    const odaiAalAdjustment = round2(iceCreamCoconutCount * normalOdaiRate);
+    const totalSpend = round2(Math.max(0, storedTotalSpend - odaiAalAdjustment));
+    const netProfitLoss = round2(storedTotalReturn - totalSpend);
+    const fatherProfitLoss = round2(fatherTotalReturn - totalSpend);
+    const yourTotalExtraExpense = round2(expectedCuttingCost + otherExtra);
+    const yourSpend = round2(amountToReturnToFather + yourTotalExtraExpense);
+    const yourProfitLoss = round2(storedYourReturn - yourSpend);
+
+    return {
+      isIceCreamShell: true,
+      iceCreamCoconutCount,
+      remainingCopraCoconuts,
+      odaiAalCoconuts: remainingCopraCoconuts,
+      odaiAalCost: round2(remainingCopraCoconuts * normalOdaiRate),
+      totalSpend,
+      totalReturn: storedTotalReturn,
+      netProfitLoss,
+      amountToReturnToFather,
+      fatherTotalReturn,
+      fatherProfitLoss,
+      iceCreamCuttingRate: cuttingRate,
+      iceCreamCuttingCost: expectedCuttingCost,
+      iceCreamExtraExpense: otherExtra,
+      yourTotalExtraExpense,
+      yourSpend,
+      yourReturn: storedYourReturn,
+      yourProfitLoss,
+    };
+  }
+
+  // Case 3: Saved with new split math before DB added ice_cream_cutting_cost column
+  const derivedCuttingCost = round2(Math.max(0, impliedExtraInYourSpend));
+  return {
+    isIceCreamShell: true,
+    iceCreamCoconutCount,
+    remainingCopraCoconuts,
+    odaiAalCoconuts: remainingCopraCoconuts,
+    odaiAalCost: round2(remainingCopraCoconuts * normalOdaiRate),
+    totalSpend: storedTotalSpend,
+    totalReturn: storedTotalReturn,
+    netProfitLoss: storedNetProfitLoss,
+    amountToReturnToFather,
+    fatherTotalReturn,
+    fatherProfitLoss: storedFatherProfitLoss,
+    iceCreamCuttingRate: cuttingRate,
+    iceCreamCuttingCost: derivedCuttingCost,
+    iceCreamExtraExpense: otherExtra,
+    yourTotalExtraExpense: round2(derivedCuttingCost + otherExtra),
+    yourSpend: storedYourSpend,
+    yourReturn: storedYourReturn,
+    yourProfitLoss: storedYourProfitLoss,
   };
 }

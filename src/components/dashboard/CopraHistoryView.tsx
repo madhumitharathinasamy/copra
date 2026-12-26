@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { CopraHistoryLotGroup } from "@/lib/copra/history";
 import { tLabel } from "@/lib/i18n/copra-labels";
+import { getLocalizedName } from "@/lib/i18n/localize";
 import type { PreferredLanguage } from "@/types/database";
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {
@@ -34,8 +35,10 @@ export function CopraHistoryView({
   const filteredGroups = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return groups;
-    return groups.filter((group) =>
-      group.ownerName.toLowerCase().includes(query)
+    return groups.filter(
+      (group) =>
+        group.ownerName.toLowerCase().includes(query) ||
+        (group.ownerNameTa ?? "").toLowerCase().includes(query)
     );
   }, [groups, searchQuery]);
 
@@ -190,7 +193,11 @@ export function CopraHistoryView({
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <p className="font-bold text-stone-950">
-                            {group.ownerName}
+                            {getLocalizedName(
+                              language,
+                              group.ownerName,
+                              group.ownerNameTa
+                            )}
                           </p>
                           {group.isIceCreamShell ? (
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-950">
@@ -292,6 +299,11 @@ export function CopraHistoryView({
                               ({formatInr(group.iceCreamShellValue)})
                             </div>
                             <div className="text-stone-700">
+                              Cutting Labor ({group.iceCreamCoconutCount.toLocaleString("en-IN")} ×{" "}
+                              {formatInr(group.iceCreamCuttingRate)}):{" "}
+                              {formatInr(group.iceCreamCuttingCost)}
+                            </div>
+                            <div className="text-stone-700">
                               To Father:{" "}
                               {formatInr(group.amountToReturnToFather)}
                             </div>
@@ -345,8 +357,8 @@ export function CopraHistoryView({
                           }
                         >
                           {group.lotCompleted
-                            ? "Lot Done"
-                            : `${group.batches.length} Batch${group.batches.length === 1 ? "" : "es"} Done`}
+                            ? tLabel(language, "Lot Done", "முடிந்தது")
+                            : `${group.batches.length} ${tLabel(language, group.batches.length === 1 ? "Batch Done" : "Batches Done", "தொகுதி முடிந்தது")}`}
                         </span>
                         <div className="mt-1 font-mono text-[11px] text-stone-600">
                           {formatCompletedTimestamp(group.latestCompletedAt)}
@@ -362,7 +374,7 @@ export function CopraHistoryView({
                           }
                           className="inline-flex min-h-[38px] items-center rounded-lg border border-stone-400 bg-white px-3 py-1.5 text-xs font-bold text-stone-900 hover:bg-stone-100"
                         >
-                          View
+                          {tLabel(language, "View", "பார்வை")}
                         </Link>
                       </td>
                     </tr>

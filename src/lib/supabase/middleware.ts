@@ -1,7 +1,10 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabasePublicEnv, hasSupabasePublicEnv } from "./env";
-import { canAccessDashboardPath } from "@/lib/auth/roles";
+import {
+  canAccessDashboardPath,
+  getDefaultRouteForRole,
+} from "@/lib/auth/roles";
 import type { ProfileRole } from "@/types/database";
 
 function redirectWithCookies(
@@ -122,15 +125,19 @@ export async function updateSession(request: NextRequest) {
     }
 
     if (isAuthPage || isPendingPage) {
-      return redirectWithCookies(request, "/dashboard", supabaseResponse);
+      return redirectWithCookies(
+        request,
+        getDefaultRouteForRole(role),
+        supabaseResponse
+      );
     }
 
     if (isBusinessPage && !canAccessDashboardPath(role, pathname)) {
       return redirectWithCookies(
         request,
-        "/dashboard",
+        getDefaultRouteForRole(role),
         supabaseResponse,
-        "?restricted=1"
+        role === "worker" ? "" : "?restricted=1"
       );
     }
 

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getAuthProfile, isProfileApproved } from "@/lib/auth/session";
+import { getDefaultRouteForRole } from "@/lib/auth/roles";
 import { RefreshStatusButton } from "@/components/auth/RefreshStatusButton";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -12,7 +13,7 @@ export default async function PendingApprovalPage() {
   }
 
   if (isProfileApproved(profile)) {
-    redirect("/dashboard");
+    redirect(getDefaultRouteForRole(profile?.role ?? null));
   }
 
   const isRejected = profile?.status === "rejected";

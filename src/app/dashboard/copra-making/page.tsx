@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireDashboardRole } from "@/lib/auth/session";
 import { CopraLotCardsGrid } from "@/components/dashboard/CopraLotCardsGrid";
 import {
+  getIceCreamCuttingRate,
   getUserPreferredLanguage,
   loadCopraWorkspaceLots,
 } from "@/lib/copra/queries";
@@ -21,10 +22,12 @@ export default async function CopraMakingListPage({
     redirect(`/dashboard/copra-making/${legacyLotId}`);
   }
 
-  const [{ lots, batches, schemaNotice }, language] = await Promise.all([
-    loadCopraWorkspaceLots(),
-    getUserPreferredLanguage(profile.id),
-  ]);
+  const [{ lots, batches, schemaNotice }, language, cuttingRate] =
+    await Promise.all([
+      loadCopraWorkspaceLots(),
+      getUserPreferredLanguage(profile.id),
+      getIceCreamCuttingRate(),
+    ]);
 
   const batchesByLotId: Record<number, CopraMakingBatch> = {};
   for (const batch of batches) {
@@ -115,6 +118,7 @@ export default async function CopraMakingListPage({
           batchesByLotId={batchesByLotId}
           section="copra"
           language={language}
+          defaultCuttingRate={cuttingRate}
           emptyMessage={tLabel(
             language,
             "No active incoming lots pending Copra Making. Check Ice Cream Shell Making, History, or log a new lot in Incoming Lots.",

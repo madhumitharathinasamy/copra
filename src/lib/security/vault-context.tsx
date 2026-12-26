@@ -28,7 +28,21 @@ interface VaultContextValue {
   configureIdlePolicy: (autoLockMinutes: number, wipeKeysOnIdle: boolean) => void;
 }
 
-const VaultContext = createContext<VaultContextValue | null>(null);
+const VAULT_CTX_KEY = Symbol.for("copra.VaultContext");
+
+type VaultContextType = ReturnType<
+  typeof createContext<VaultContextValue | null>
+>;
+
+const globalForVaultCtx = globalThis as typeof globalThis & {
+  [VAULT_CTX_KEY]?: VaultContextType;
+};
+
+const VaultContext: VaultContextType =
+  globalForVaultCtx[VAULT_CTX_KEY] ??
+  (globalForVaultCtx[VAULT_CTX_KEY] = createContext<VaultContextValue | null>(
+    null
+  ));
 
 export function VaultProvider({ children }: { children: ReactNode }) {
   const { registerCleanup, clearAllSensitiveState } = useSensitiveState();

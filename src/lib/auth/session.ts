@@ -2,6 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
+import { getDefaultRouteForRole } from "@/lib/auth/roles";
 import type { Profile, ProfileRole } from "@/types/database";
 
 /**
@@ -97,7 +98,11 @@ export async function requireDashboardRole(
   }
 
   if (!allowedRoles.includes(profile.role)) {
-    redirect("/dashboard?restricted=1");
+    redirect(
+      profile.role === "worker"
+        ? getDefaultRouteForRole(profile.role)
+        : "/dashboard?restricted=1"
+    );
   }
 
   return profile;

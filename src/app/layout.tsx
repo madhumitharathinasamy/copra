@@ -28,7 +28,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-stone-50 text-stone-900 antialiased"
+        className="min-h-screen bg-[#F5F7F6] text-stone-900 antialiased"
       >
         <SensitiveStateProvider>
           <VaultProvider>

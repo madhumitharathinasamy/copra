@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireDashboardRole } from "@/lib/auth/session";
-import { getUserPreferredLanguage } from "@/lib/copra/queries";
+import {
+  getIceCreamCuttingRate,
+  getUserPreferredLanguage,
+} from "@/lib/copra/queries";
 import { buildGroupedHistoryLots } from "@/lib/copra/history";
 import { CopraHistoryView } from "@/components/dashboard/CopraHistoryView";
 import type {
@@ -15,12 +18,13 @@ export default async function CopraMakingHistoryPage() {
 
   let schemaNotice: string | null = null;
 
-  const [language, lotsResult, batchesResult, outputsResult] =
+  const [language, cuttingRate, lotsResult, batchesResult, outputsResult] =
     await Promise.all([
       getUserPreferredLanguage(profile.id),
+      getIceCreamCuttingRate(),
       supabase
         .from("incoming_lots")
-        .select("id, delivery_date, supplier_name, coconut_count"),
+        .select("*"),
       supabase
         .from("copra_making_batches")
         .select("*")
@@ -57,11 +61,12 @@ export default async function CopraMakingHistoryPage() {
     lots: (lotsResult.data ?? []) as Array<
       Pick<
         IncomingLot,
-        "id" | "delivery_date" | "supplier_name" | "coconut_count"
+        "id" | "delivery_date" | "supplier_name" | "supplier_name_ta" | "coconut_count"
       >
     >,
     batches: (batchesResult.data ?? []) as CopraMakingBatch[],
     doneOutputs: (outputsResult.data ?? []) as CopraOutputBatch[],
+    defaultCuttingRate: cuttingRate,
   });
 
   return (

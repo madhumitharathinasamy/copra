@@ -9,6 +9,7 @@ import {
   calculateIceCreamShellSplit,
 } from "@/lib/copra/calculator";
 import { COPRA_BILINGUAL, tLabel } from "@/lib/i18n/copra-labels";
+import { getLocalizedLotOwner } from "@/lib/i18n/localize";
 import { getTodayIsoDate } from "@/lib/lots/dates";
 import type {
   CopraMakingBatch,
@@ -250,6 +251,13 @@ export function CopraMakingCalculator({
   const [iceCreamExtraExpense, setIceCreamExtraExpense] = useState(
     String(savedBatch?.ice_cream_extra_expense ?? 0)
   );
+  const [iceCreamCuttingRate, setIceCreamCuttingRate] = useState(
+    String(
+      savedBatch?.ice_cream_cutting_rate ??
+        defaultRates.ice_cream_cutting_rate ??
+        1.05
+    )
+  );
 
   const ratesLocked =
     !defaultRates.allow_manual_rate_override && role !== "admin";
@@ -272,6 +280,7 @@ export function CopraMakingCalculator({
     setSettlementCopraRate(
       String(defaultRates.default_settlement_copra_rate ?? 140)
     );
+    setIceCreamCuttingRate(String(defaultRates.ice_cream_cutting_rate ?? 1.05));
   }
 
   function handleAddCopraBatch() {
@@ -316,6 +325,9 @@ export function CopraMakingCalculator({
     })),
   ];
 
+  const effectiveIceCreamEnabled =
+    isIceCreamMode || Boolean(savedBatch?.ice_cream_shell_enabled);
+
   const calc = calculateCopraMaking({
     coconutCount: lot.coconut_count,
     coconutWeightKg: Number(coconutWeightKg || 0),
@@ -325,6 +337,10 @@ export function CopraMakingCalculator({
     driverFee: Number(driverFee || 0),
     eathuKooliRatePer1000: Number(eathuKooliRate || 0),
     odaiAalRatePer1000: Number(odaiAalRate || 0),
+    iceCreamShellEnabled: effectiveIceCreamEnabled,
+    iceCreamCoconutCount: effectiveIceCreamEnabled
+      ? Number(iceCreamCoconutCount || 0)
+      : 0,
     otherExpenses: Number(otherExpenses || 0),
     huskCount: Number(huskCount || 0),
     huskMarketPrice: Number(huskMarketPrice || 0),
@@ -346,11 +362,14 @@ export function CopraMakingCalculator({
     fatherNormalShellRate: Number(fatherNormalShellRate || 0),
     fatherDeductions: Number(fatherDeductions || 0),
     iceCreamExtraExpense: Number(iceCreamExtraExpense || 0),
+    iceCreamCuttingRate: Number(iceCreamCuttingRate || 0),
+    iceCreamShellEnabled: effectiveIceCreamEnabled,
   });
 
   const isProfit = calc.netProfitLoss >= 0;
   const isYourProfit = icCalc.yourProfitLoss >= 0;
   const isFatherProfit = icCalc.fatherProfitLoss >= 0;
+  const localizedOwnerName = getLocalizedLotOwner(language, lot);
 
   async function handleToggleIceCreamMode(nextEnabled: boolean) {
     if (isTogglingMode || pendingButtonKey !== null) return;
@@ -450,6 +469,7 @@ export function CopraMakingCalculator({
           father_normal_shell_rate: fatherNormalShellRate,
           father_deductions: fatherDeductions,
           ice_cream_extra_expense: iceCreamExtraExpense,
+          ice_cream_cutting_rate: iceCreamCuttingRate,
           complete_ice_cream: Boolean(isIceCreamMode && options?.completeLot),
           mark_batch_index: options?.markBatchIndex ?? null,
           complete_lot: Boolean(options?.completeLot),
@@ -511,13 +531,13 @@ export function CopraMakingCalculator({
             {isIceCreamMode
               ? tLabel(
                   language,
-                  `Ice Cream Shell Making · ${lot.supplier_name}`,
-                  `ஐஸ்கிரீம் ஓடு தயாரிப்பு · ${lot.supplier_name}`
+                  `Ice Cream Shell Making · ${localizedOwnerName}`,
+                  `ஐஸ்கிரீம் ஓடு தயாரிப்பு · ${localizedOwnerName}`
                 )
               : tLabel(
                   language,
-                  `Copra Making · ${lot.supplier_name}`,
-                  `கொப்பரை தயாரிப்பு · ${lot.supplier_name}`
+                  `Copra Making · ${localizedOwnerName}`,
+                  `கொப்பரை தயாரிப்பு · ${localizedOwnerName}`
                 )}
           </h1>
           <p className="mt-0.5 text-xs text-stone-700">
@@ -756,6 +776,12 @@ export function CopraMakingCalculator({
                       <p className="mt-0.5 text-[11px] text-stone-700">
                         {icCalc.selectedShellCount.toLocaleString("en-IN")} pcs ×{" "}
                         {formatInr(icCalc.shellPricePerShell)}
+                      </p>
+                      <p className="mt-1 text-[11px] font-semibold text-amber-950">
+                        {tLabel(language, "Cutting Labor", "வெட்டும் கூலி")}:{" "}
+                        {icCalc.iceCreamCoconutCount.toLocaleString("en-IN")} ×{" "}
+                        {formatInr(icCalc.iceCreamCuttingRate)} ={" "}
+                        {formatInr(icCalc.iceCreamCuttingCost)}
                       </p>
                     </div>
                   </div>
@@ -1136,7 +1162,11 @@ export function CopraMakingCalculator({
                     "Coconut Weight & Market Value",
                     "தேங்காய் எடை & சந்தை மதிப்பு"
                   )
-                : "1. Coconut Lot & Market Value"}
+                : tLabel(
+                    language,
+                    "1. Coconut Lot & Market Value",
+                    "1. தேங்காய் தொகுப்பு & சந்தை மதிப்பு"
+                  )}
             </h2>
             <span className="text-sm font-bold text-emerald-900">
               {tLabel(language, "Coconut Value", "தேங்காய் மதிப்பு")}:{" "}
@@ -1148,15 +1178,23 @@ export function CopraMakingCalculator({
             <dl className="mt-4 grid gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-xs font-bold uppercase text-stone-600">
-                  Coconut Owner Name
+                  {tLabel(
+                    language,
+                    "Coconut Owner Name",
+                    "தேங்காய் உரிமையாளர் பெயர்"
+                  )}
                 </dt>
                 <dd className="mt-1 text-base font-bold text-stone-950">
-                  {lot.supplier_name}
+                  {localizedOwnerName}
                 </dd>
               </div>
               <div>
                 <dt className="text-xs font-bold uppercase text-stone-600">
-                  Number of Coconuts
+                  {tLabel(
+                    language,
+                    "Number of Coconuts",
+                    "தேங்காய் எண்ணிக்கை"
+                  )}
                 </dt>
                 <dd className="mt-1 text-base font-bold text-stone-950">
                   {lot.coconut_count.toLocaleString("en-IN")}
@@ -1164,7 +1202,7 @@ export function CopraMakingCalculator({
               </div>
               <div>
                 <dt className="text-xs font-bold uppercase text-stone-600">
-                  Delivery Date
+                  {tLabel(language, "Delivery Date", "தேதி")}
                 </dt>
                 <dd className="mt-1 font-mono text-base font-bold text-stone-950">
                   {lot.delivery_date}
@@ -1226,12 +1264,36 @@ export function CopraMakingCalculator({
                 2. Labor &amp; Transport Costs
               </h2>
               <p className="mt-1 text-xs text-stone-700">
-                Vettal, Uri aal, Eathu kooli, and Odai aal are calculated
-                directly as{" "}
+                Vettal, Uri aal, and Eathu kooli are calculated on{" "}
                 <code>
                   {lot.coconut_count.toLocaleString("en-IN")} coconuts × entered
                   rate
-                </code>{" "}
+                </code>
+                .{" "}
+                {effectiveIceCreamEnabled ? (
+                  <>
+                    Odai aal / Breaking Labor is split:{" "}
+                    <code>
+                      {calc.odaiAalCoconuts.toLocaleString("en-IN")} remaining ×
+                      normal rate
+                    </code>{" "}
+                    (Father),{" "}
+                    <code>
+                      {icCalc.iceCreamCoconutCount.toLocaleString("en-IN")} Ice
+                      Cream × {formatInr(icCalc.iceCreamCuttingRate)}
+                    </code>{" "}
+                    (Your Spend).
+                  </>
+                ) : (
+                  <>
+                    Odai aal is calculated on{" "}
+                    <code>
+                      {lot.coconut_count.toLocaleString("en-IN")} coconuts ×
+                      entered rate
+                    </code>
+                    .
+                  </>
+                )}{" "}
                 (Driver Fee is flat).
                 {ratesLocked ? " Rate overrides are locked by Admin Settings." : ""}
               </p>
@@ -1365,6 +1427,15 @@ export function CopraMakingCalculator({
               />
               <p className="mt-1.5 text-xs font-bold text-stone-800">
                 Odai aal Cost: {formatInr(calc.odaiAalCost)}
+                {effectiveIceCreamEnabled ? (
+                  <span className="mt-0.5 block font-normal text-stone-700">
+                    ({calc.odaiAalCoconuts.toLocaleString("en-IN")} remaining ×{" "}
+                    {formatInr(Number(odaiAalRate || 0))} · Ice Cream{" "}
+                    {icCalc.iceCreamCoconutCount.toLocaleString("en-IN")} ×{" "}
+                    {formatInr(icCalc.iceCreamCuttingRate)} ={" "}
+                    {formatInr(icCalc.iceCreamCuttingCost)} in Your Spend)
+                  </span>
+                ) : null}
               </p>
             </div>
 
@@ -1816,8 +1887,8 @@ export function CopraMakingCalculator({
                     <dt>
                       {tLabel(
                         language,
-                        "Labor & Transport (Vettal + Uri aal + Driver + Eathu + Odai)",
-                        "கூலி & போக்குவரத்து செலவு"
+                        `Labor & Transport (Odai aal on ${calc.odaiAalCoconuts.toLocaleString("en-IN")} remaining)`,
+                        `கூலி & போக்குவரத்து (ஓடை ஆள்: ${calc.odaiAalCoconuts.toLocaleString("en-IN")} மீதம்)`
                       )}
                     </dt>
                     <dd className="font-semibold text-stone-900">
@@ -1993,6 +2064,18 @@ export function CopraMakingCalculator({
                     <dt>
                       {tLabel(
                         language,
+                        `Ice Cream Cutting Labor (${icCalc.iceCreamCoconutCount.toLocaleString("en-IN")} × ${formatInr(icCalc.iceCreamCuttingRate)})`,
+                        `ஐஸ்கிரீம் வெட்டும் கூலி (${icCalc.iceCreamCoconutCount.toLocaleString("en-IN")} × ${formatInr(icCalc.iceCreamCuttingRate)})`
+                      )}
+                    </dt>
+                    <dd className="font-semibold text-stone-900">
+                      {formatInr(icCalc.iceCreamCuttingCost)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-stone-700">
+                    <dt>
+                      {tLabel(
+                        language,
                         "Your Other / Extra Expenses (Actual Amount)",
                         "உங்கள் பிற / கூடுதல் செலவுகள்"
                       )}
@@ -2005,8 +2088,8 @@ export function CopraMakingCalculator({
                     <dt className="font-semibold text-stone-800">
                       {tLabel(
                         language,
-                        "Your Total Spend (To Father + Other Expenses)",
-                        "உங்கள் மொத்த செலவு"
+                        "Your Total Spend (To Father + Extra)",
+                        "உங்கள் மொத்த செலவு (தந்தையாருக்கு + கூடுதல்)"
                       )}
                     </dt>
                     <dd className="font-bold text-stone-950">

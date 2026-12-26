@@ -1,4 +1,4 @@
-export type ProfileRole = "admin" | "father" | "management" | "staff";
+export type ProfileRole = "admin" | "father" | "management" | "staff" | "worker";
 
 export type ProfileStatus = "pending" | "approved" | "rejected";
 
@@ -52,6 +52,7 @@ export interface CopraMakingDefaultRates {
   default_ice_cream_shell_price: number;
   default_reference_copra_rate: number;
   default_settlement_copra_rate: number;
+  ice_cream_cutting_rate: number;
   allow_manual_rate_override: boolean;
 }
 
@@ -64,6 +65,7 @@ export interface ManagementSettings {
   voice_entry_enabled: boolean;
   high_contrast_mode: boolean;
   large_touch_targets: boolean;
+  ice_cream_cutting_rate: number;
   processing_rules: string | null;
   updated_by: string | null;
   updated_at: string;
@@ -82,10 +84,38 @@ export interface IncomingLot {
   id: number;
   delivery_date: string;
   supplier_name: string;
+  supplier_name_ta?: string | null;
   coconut_count: number;
   coconut_weight_kg: number | null;
   coconut_market_price: number | null;
   lot_status: LotStatus;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export type VettalWorkType = "coconut_cutting" | "coconut_odaiyaal";
+
+export interface VettalWorker {
+  id: number;
+  name_en: string;
+  name_ta: string | null;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VettalEntry {
+  id: number;
+  lot_id: number;
+  work_date: string;
+  worker_id: number | null;
+  worker_name_en: string;
+  worker_name_ta: string | null;
+  work_type: VettalWorkType;
+  coconuts_taken: number;
+  count_adjustment: number;
   notes: string | null;
   created_by: string | null;
   created_at: string;
@@ -132,6 +162,8 @@ export interface CopraMakingBatch {
   amount_to_return_to_father: number;
   father_profit_loss: number;
   ice_cream_extra_expense: number;
+  ice_cream_cutting_rate?: number;
+  ice_cream_cutting_cost?: number;
   ice_cream_copra_return: number;
   your_spend: number;
   your_return: number;
@@ -192,15 +224,4 @@ export interface DecryptedSecurePayload {
   ownerName: string;
   amountInr: string;
   privateNotes: string;
-}
-
-export interface UserBiometric {
-  id: number;
-  user_id: string;
-  credential_id: string;
-  public_key_spki: string;
-  algorithm: number;
-  device_label: string;
-  last_used_at: string | null;
-  created_at: string;
 }

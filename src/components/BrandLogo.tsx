@@ -1,9 +1,14 @@
 interface BrandLogoProps {
   size?: "sm" | "md" | "lg";
   subtitle?: string;
+  hideText?: boolean;
 }
 
-export function BrandLogo({ size = "md", subtitle }: BrandLogoProps) {
+export function BrandLogo({
+  size = "md",
+  subtitle,
+  hideText = false,
+}: BrandLogoProps) {
   const iconDimensions =
     size === "sm" ? "h-8 w-8" : size === "lg" ? "h-11 w-11" : "h-9 w-9";
 
@@ -79,14 +84,16 @@ export function BrandLogo({ size = "md", subtitle }: BrandLogoProps) {
         <ellipse cx="32" cy="30.6" rx="11.5" ry="2.8" fill="#ffffff" />
       </svg>
 
-      <div>
-        <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-800">
-          Copra · CocoShell Pro
-        </p>
-        {subtitle ? (
-          <p className="text-xs font-medium text-stone-600">{subtitle}</p>
-        ) : null}
-      </div>
+      {!hideText ? (
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-800">
+            Copra · CocoShell Pro
+          </p>
+          {subtitle ? (
+            <p className="text-xs font-medium text-stone-600">{subtitle}</p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
